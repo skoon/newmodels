@@ -21,7 +21,7 @@ OUTFIT = Outfit(
 )
 
 
-def _detail_head(g: VoxelGrid) -> None:
+def detail_head(g: VoxelGrid) -> None:
     g.recolor_box((-4, FACE, 27), (3, FACE, 27), "neon_magenta")
     g.recolor_box((-4, FACE + 1, 27), (-4, FACE + 1, 27), "neon_magenta")
     g.recolor_box((3, FACE + 1, 27), (3, FACE + 1, 27), "neon_magenta")
@@ -29,7 +29,7 @@ def _detail_head(g: VoxelGrid) -> None:
     g.recolor_box((-1, FACE, 31), (0, 2, 31), "corp_plate")
 
 
-def _detail_torso(g: VoxelGrid) -> None:
+def detail_torso(g: VoxelGrid) -> None:
     g.recolor_box((-1, FRONT, 12), (0, FRONT, 12), "chrome")
     g.recolor_box((-4, FRONT, 15), (3, FRONT, 21), "corp_plate")
     g.recolor_box((-4, BACK, 15), (3, BACK, 21), "corp_plate")
@@ -38,7 +38,7 @@ def _detail_torso(g: VoxelGrid) -> None:
         g.set((x, FRONT, z), "corp_white")
 
 
-def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
+def detail_limbs(grids: dict[str, VoxelGrid]) -> None:
     for side, x0, outer in (("R", -7, -7), ("L", 4, 6)):
         upper = grids[f"upper_arm_{side}"]
         upper.recolor_box((x0, FRONT, 21), (x0 + 2, BACK, 22), "corp_plate")
@@ -52,7 +52,7 @@ def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
 
 def build() -> list[ModelSpec]:
     grids = build_body(OUTFIT)
-    _detail_head(grids["head"])
-    _detail_torso(grids["torso"])
-    _detail_limbs(grids)
+    detail_head(grids["head"])
+    detail_torso(grids["torso"])
+    detail_limbs(grids)
     return [assemble("corp_guard", grids)]

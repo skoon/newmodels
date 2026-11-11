@@ -19,6 +19,7 @@ model definition and rebuild.
 | `src/voxelkit/glb.py` | dependency-free GLB reader/validator behind the export checks |
 | `src/models/people/` | `base_body.py` shared skeleton + archetypes |
 | `src/models/furniture/` | `wear.py` variant expansion + pieces |
+| `src/models/vehicles/` | `common.py` wheels/shells + `wear.py` + one module per vehicle |
 | `src/models/weapons/` | `common.py` scales/pivots + guns |
 | `src/models/registry.py` | the list `build_all.py` iterates |
 | `tests/` | pure-Python tests; no Blender needed |
@@ -28,7 +29,7 @@ about two seconds. Only the export/render pass needs Blender.
 
 ## Commands
 
-```bashuv run pytest                       # 544 tests, ~3s
+```bashuv run pytest                       # 750 tests, ~23s
 
 "/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" \
   --background --python-exit-code 1 --python scripts/build_all.py
@@ -63,12 +64,37 @@ collar 23), head z 24–30 skin + 31 `head_top`, face plane `y = FACE` (−3),
 arms x −7..−5 (R) / 4..6 (L), legs x −4..−2 / 1..3, feet on z 0, centered on x 0.
 Glow must stay under 5 % of voxels.
 
+Female archetypes (`*_female`, plus `corp_exec` and `hooker`) build the same
+body and then call `female_body.feminize(grids, outfit)`: waist corners bevelled,
+bust and hip steps added one voxel in front (`y = FRONT - 1`), limbs trimmed in
+depth, thigh tops flared out one column for hips, the skull narrowed to six
+columns, boots carved into a heel with an open arch, and hair added behind the
+skull. Do the archetype's own details *before*
+feminizing, and repaint any front-plane detail that the bust or hip step would
+bury — a material with no exposed face is dropped from the GLB export.
+
 **Furniture** — grid-snapped to whole cells, origin at floor center, body sitting
 on `z = 0`. `FOOTPRINT_CELLS` is `(1, 1)` or `(2, 1)`; bounds must satisfy
 `-half <= lo` and `hi < half` per axis. Wall pieces sit against the cell's `+Y`
 edge (`hi_y = 7`), two-cell pieces run flush `x = -16..15` so they chain. A piece
 with **any** emissive voxel automatically gets 4 variants (`_clean_on`,
 `_clean_off`, `_worn_on`, `_worn_off`); otherwise 2 (`_clean`, `_worn`).
+
+**Vehicles** — the largest category. `FOOTPRINT_CELLS` is `(width, length)` in
+cells and one cell is 0.88 m, so a `(2, 5)` car is 1.76 x 4.40 m; the model is
+centred on that footprint with the **nose at −Y**, and `lo_z == 0` means the
+tyres touch the floor. Build the body as a **shell** (fill the box, then
+`clear_box` the interior) or the voxel count explodes; use
+`common.build_wheels(body, x_ranges, axles, radius)` for the tyre discs and the
+wheel wells it carves, and declare `WHEEL_COUNT` so the tests can count separate
+contact patches. A vehicle is **not** one rigid grid: the shell is the `body`
+part and every tyre is its own part parented to `body`, pivoted at the centre of
+its bounds — the axle — so an engine can spin it. Wear runs on the merged
+vehicle and is split back per part, so stains still land where they belong.
+`docs/engine-setup.md` covers spinning, steering and bouncing those wheels in
+Unity and Godot. Lights
+are emissive, so every vehicle expands to the same 4 clean/worn x on/off
+variants as furniture (`vehicles.wear.vehicle_variants`).
 
 **Weapons** — barrel along Y with the **muzzle at `y = 0` pointing −Y**; pivot at
 the grip (rear-lower) so it attaches to a hand; a `muzzle` marker for FX. Each

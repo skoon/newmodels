@@ -24,11 +24,38 @@ from models.furniture import (
     towel_rack,
     vending_machine,
 )
-from models.people import bouncer, corp_guard, netrunner, noodle_vendor, street_merc
+from models.people import (
+    bouncer,
+    bouncer_female,
+    corp_exec,
+    corp_guard,
+    corp_guard_female,
+    hooker,
+    netrunner,
+    netrunner_female,
+    noodle_vendor,
+    noodle_vendor_female,
+    street_merc,
+    street_merc_female,
+)
+from models.vehicles import car, limo, motorcycle, truck, van
 from models.weapons import kinetic_pistol, kinetic_smg, pulse_pistol, scrap_pistol
 from voxelkit.model import ModelSpec
 
-PEOPLE = (street_merc, netrunner, corp_guard, noodle_vendor, bouncer)
+PEOPLE = (
+    street_merc,
+    netrunner,
+    corp_guard,
+    noodle_vendor,
+    bouncer,
+    corp_exec,
+    hooker,
+    street_merc_female,
+    netrunner_female,
+    corp_guard_female,
+    noodle_vendor_female,
+    bouncer_female,
+)
 FURNITURE = (
     vending_machine,
     street_terminal,
@@ -53,8 +80,13 @@ FURNITURE = (
     storage_crate,
     neon_sign,
 )
+VEHICLES = (car, truck, van, limo, motorcycle)
 WEAPONS = (kinetic_pistol, scrap_pistol, pulse_pistol, kinetic_smg)
 
 
 def all_specs() -> list[ModelSpec]:
-    return [spec for module in (*PEOPLE, *FURNITURE, *WEAPONS) for spec in module.build()]
+    return [
+        spec
+        for module in (*PEOPLE, *FURNITURE, *VEHICLES, *WEAPONS)
+        for spec in module.build()
+    ]

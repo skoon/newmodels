@@ -23,7 +23,7 @@ OUTFIT = Outfit(
 APRON_STAINS = ((-2, 15), (-1, 15), (1, 18), (0, 13), (2, 14))
 
 
-def _detail_head(g: VoxelGrid) -> None:
+def detail_head(g: VoxelGrid) -> None:
     g.recolor_box((-4, FACE, 30), (3, 2, 30), "cap_red")
     g.fill_box((-3, FACE - 2, 30), (2, FACE - 1, 30), "cap_red")
     g.recolor_box((-4, 2, 26), (3, 2, 29), "hair_black")
@@ -34,13 +34,13 @@ def _detail_head(g: VoxelGrid) -> None:
     g.recolor_box((-2, FACE, 25), (1, FACE, 25), "skin_brown_shadow")
 
 
-def _detail_torso(g: VoxelGrid) -> None:
+def detail_torso(g: VoxelGrid) -> None:
     g.recolor_box((-3, FRONT, 11), (2, FRONT, 20), "apron_cream")
     for x, z in APRON_STAINS:
         g.set((x, FRONT, z), "apron_stain")
 
 
-def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
+def detail_limbs(grids: dict[str, VoxelGrid]) -> None:
     grids["lower_arm_R"].recolor_box((-7, -1, 14), (-7, 0, 14), "led_green")
     for side, x0 in (("R", -4), ("L", 1)):
         # apron hangs over the thighs
@@ -53,7 +53,7 @@ def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
 
 def build() -> list[ModelSpec]:
     grids = build_body(OUTFIT)
-    _detail_head(grids["head"])
-    _detail_torso(grids["torso"])
-    _detail_limbs(grids)
+    detail_head(grids["head"])
+    detail_torso(grids["torso"])
+    detail_limbs(grids)
     return [assemble("noodle_vendor", grids)]

@@ -25,7 +25,19 @@ from models.furniture import (
     vending_machine,
 )
 from models.furniture.wear import furniture_variants, wear_rules
-from models.people import base_body, street_merc
+from models.vehicles import car, limo, motorcycle, truck, van
+from models.vehicles.common import TYRE
+from models.people import (
+    base_body,
+    bouncer_female,
+    corp_exec,
+    corp_guard_female,
+    hooker,
+    netrunner_female,
+    noodle_vendor_female,
+    street_merc,
+    street_merc_female,
+)
 from voxelkit.config import (
     GRID_CELL_VOXELS,
     PERSON_HEIGHT_VOXELS,
@@ -85,8 +97,9 @@ def test_spec_names_are_unique() -> None:
 
 
 def test_batch_has_expected_model_counts() -> None:
-    assert len(registry.PEOPLE) == 5
+    assert len(registry.PEOPLE) == 12
     assert len(registry.FURNITURE) == 22
+    assert len(registry.VEHICLES) == 5
     assert len(registry.WEAPONS) == 4
 
 
@@ -154,6 +167,57 @@ def test_merc_has_cyber_eye_and_arm() -> None:
     spec = street_merc.build()[0]
     assert "neon_cyan" in spec.part("head").grid.keys_used()
     assert "neon_cyan" in spec.part("upper_arm_L").grid.keys_used()
+
+
+FEMALE_MODELS = (
+    corp_exec,
+    hooker,
+    street_merc_female,
+    netrunner_female,
+    corp_guard_female,
+    noodle_vendor_female,
+    bouncer_female,
+)
+
+
+@pytest.mark.parametrize("module", FEMALE_MODELS, ids=_module_id)
+def test_female_bodies_carry_hair_and_a_bust_step(module: ModuleType) -> None:
+    spec = module.build()[0]
+    # hair sits one layer behind the skull, the bust one layer in front of the chest
+    assert spec.part("head").grid.bounds()[1][1] >= 3
+    assert spec.part("torso").grid.bounds()[0][1] == base_body.FRONT - 1
+
+
+@pytest.mark.parametrize("module", FEMALE_MODELS, ids=_module_id)
+def test_female_waist_is_narrower_than_the_hips(module: ModuleType) -> None:
+    torso = module.build()[0].part("torso").grid
+
+    def front_width(z: int) -> int:
+        xs = [x for (x, y, depth), _ in torso.items() if depth == z and y == base_body.FRONT]
+        return max(xs) - min(xs) + 1
+
+    assert front_width(15) < front_width(11)
+
+
+@pytest.mark.parametrize("module", FEMALE_MODELS, ids=_module_id)
+def test_female_bodies_have_heels_a_hip_flare_and_a_narrower_head(
+    module: ModuleType,
+) -> None:
+    spec = module.build()[0]
+    for side in ("R", "L"):
+        foot = spec.part(f"lower_leg_{side}").grid
+        # the arch is open: only the toe and the heel touch the floor
+        assert not any(y == 0 and z == 0 for (_, y, z), _ in foot.items())
+        assert any(y == 1 and z == 0 for (_, y, z), _ in foot.items())
+
+    right = spec.part("upper_leg_R").grid
+    left = spec.part("upper_leg_L").grid
+    assert min(x for (x, _, z), _ in right.items() if z == 10) == -5
+    assert max(x for (x, _, z), _ in left.items() if z == 10) == 4
+
+    face = [x for (x, y, z), _ in spec.part("head").grid.items()
+            if z == 27 and y == base_body.FACE]
+    assert max(face) - min(face) + 1 == 6
 
 
 def test_assemble_rejects_missing_parts() -> None:
@@ -266,6 +330,104 @@ def test_furniture_variants_without_emissives_has_no_power_states() -> None:
     grid.fill_box((0, 0, 0), (5, 5, 5), "steel")
     specs = furniture_variants("crate", grid, wear_rules({"steel": ("rust",)}, stain_count=3))
     assert [spec.name for spec in specs] == ["crate_clean", "crate_worn"]
+
+
+def _component_count(grid: VoxelGrid, keys: set[str], max_z: int = 1) -> int:
+    """How many separate blobs of `keys` sit in the bottom `max_z` layers."""
+    cells = {pos for pos, key in grid.items() if key in keys and pos[2] <= max_z}
+    seen: set[tuple[int, int, int]] = set()
+    count = 0
+    for start in cells:
+        if start in seen:
+            continue
+        count += 1
+        stack = [start]
+        seen.add(start)
+        while stack:
+            x, y, z = stack.pop()
+            for dx, dy, dz in NEIGHBOR_OFFSETS:
+                nxt = (x + dx, y + dy, z + dz)
+                if nxt in cells and nxt not in seen:
+                    seen.add(nxt)
+                    stack.append(nxt)
+    return count
+
+
+def _body(spec: ModelSpec) -> VoxelGrid:
+    return {part.name: part.grid for part in spec.parts}["body"]
+
+
+def _vehicle(spec: ModelSpec) -> VoxelGrid:
+    """Body and wheels rejoined, for tests about the model as a whole."""
+    return merge_grids([part.grid for part in spec.parts])
+
+
+@pytest.mark.parametrize("module", registry.VEHICLES, ids=_module_id)
+class TestVehicles:
+    def test_variants_match_power_state(self, module: ModuleType) -> None:
+        names = {spec.name for spec in module.build()}
+        assert names == {
+            f"{_module_id(module)}_{state}"
+            for state in ("clean_on", "clean_off", "worn_on", "worn_off")
+        }
+
+    def test_fits_its_footprint_on_the_floor(self, module: ModuleType) -> None:
+        half_x = module.FOOTPRINT_CELLS[0] * GRID_CELL_VOXELS // 2
+        half_y = module.FOOTPRINT_CELLS[1] * GRID_CELL_VOXELS // 2
+        for spec in module.build():
+            lo, hi = _vehicle(spec).bounds()
+            assert lo[2] == 0, "wheels must touch the floor"
+            assert -half_x <= lo[0] and hi[0] < half_x
+            assert -half_y <= lo[1] and hi[1] < half_y
+
+    def test_lights_switch_off_and_on(self, module: ModuleType) -> None:
+        for spec in module.build():
+            glow = _emissive_keys(_vehicle(spec))
+            assert (not glow) if spec.name.endswith("_off") else glow
+
+    def test_worn_variant_is_stained_and_chipped(self, module: ModuleType) -> None:
+        specs = {spec.name: _vehicle(spec) for spec in module.build()}
+        clean = next(grid for name, grid in specs.items() if "_clean" in name)
+        worn = next(grid for name, grid in specs.items() if "_worn" in name)
+        stains = set().union(*module.WEAR_RULES.stain_map.values())
+        assert worn.keys_used() & stains
+        assert len(worn) < len(clean)
+
+    def test_build_is_reproducible(self, module: ModuleType) -> None:
+        assert [spec_digest(spec) for spec in module.build()] == [
+            spec_digest(spec) for spec in module.build()
+        ]
+
+    def test_each_wheel_is_its_own_part_pivoted_on_its_axle(self, module: ModuleType) -> None:
+        for spec in module.build():
+            tyres = [part for part in spec.parts if part.name.startswith("wheel_")]
+            assert len(tyres) == module.WHEEL_COUNT
+            assert {part.parent for part in tyres} == {"body"}
+            for part in tyres:
+                lo, hi = part.grid.bounds()
+                centre = (
+                    (lo[0] + hi[0] + 1) / 2,
+                    (lo[1] + hi[1] + 1) / 2,
+                    (lo[2] + hi[2] + 1) / 2,
+                )
+                assert part.pivot == centre, "pivot must sit on the axle centre"
+                assert lo[2] == 0, "tyres must touch the floor"
+
+    def test_wheels_are_separate_contact_patches(self, module: ModuleType) -> None:
+        for spec in module.build():
+            tyres = [part.grid for part in spec.parts if part.name.startswith("wheel_")]
+            assert sum(_component_count(grid, {TYRE}) for grid in tyres) == module.WHEEL_COUNT
+
+    def test_body_never_overlaps_a_tyre(self, module: ModuleType) -> None:
+        for spec in module.build():
+            body = {pos for pos, _ in _body(spec).items()}
+            for part in spec.parts:
+                if part.name.startswith("wheel_"):
+                    assert not body & {pos for pos, _ in part.grid.items()}
+
+    def test_is_longer_than_a_person_is_tall(self, module: ModuleType) -> None:
+        length = _vehicle(module.build()[0]).size()[1] * VOXEL_SIZE_M
+        assert length >= PERSON_HEIGHT_VOXELS * VOXEL_SIZE_M
 
 
 @pytest.mark.parametrize("module", registry.WEAPONS, ids=_module_id)

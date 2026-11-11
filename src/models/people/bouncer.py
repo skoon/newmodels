@@ -21,7 +21,7 @@ OUTFIT = Outfit(
 )
 
 
-def _detail_head(g: VoxelGrid) -> None:
+def detail_head(g: VoxelGrid) -> None:
     # wraparound shades
     g.recolor_box((-4, FACE, 27), (3, FACE, 27), "eye_dark")
     g.recolor_box((-4, FACE + 1, 27), (-4, FACE + 1, 27), "eye_dark")
@@ -38,14 +38,14 @@ def _detail_head(g: VoxelGrid) -> None:
     g.set((3, 0, 25), "cable_black")
 
 
-def _detail_torso(g: VoxelGrid) -> None:
+def detail_torso(g: VoxelGrid) -> None:
     g.recolor_box((-1, FRONT, 12), (0, FRONT, 12), "chrome")
     g.recolor_box((1, FRONT, 20), (2, FRONT, 20), "neon_magenta")
     # "security" bar across the back
     g.recolor_box((-3, BACK, 19), (2, BACK, 20), "corp_white")
 
 
-def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
+def detail_limbs(grids: dict[str, VoxelGrid]) -> None:
     for side, x0, outer in (("R", -7, -7), ("L", 4, 6)):
         grids[f"upper_arm_{side}"].recolor_box((x0, FRONT, 21), (x0 + 2, BACK, 22), "helmet_black")
         lower = grids[f"lower_arm_{side}"]
@@ -55,7 +55,7 @@ def _detail_limbs(grids: dict[str, VoxelGrid]) -> None:
 
 def build() -> list[ModelSpec]:
     grids = build_body(OUTFIT)
-    _detail_head(grids["head"])
-    _detail_torso(grids["torso"])
-    _detail_limbs(grids)
+    detail_head(grids["head"])
+    detail_torso(grids["torso"])
+    detail_limbs(grids)
     return [assemble("bouncer", grids)]
