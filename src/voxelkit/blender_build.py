@@ -8,7 +8,9 @@ from mathutils import Vector
 from voxelkit.config import EXPORT_FORMATS, PREVIEW_RESOLUTION_PX
 from voxelkit.mesher import build_mesh
 from voxelkit.model import ModelSpec, Part, Vec3, validate_spec
-from voxelkit.palette import PALETTE, hex_to_linear_rgb
+from voxelkit.palette import PALETTE, PaletteEntry, hex_to_linear_rgb
+from voxelkit.theme import RenderPreset
+from collections.abc import Mapping
 
 BACKDROP_COLOR = (0.012, 0.014, 0.03, 1.0)
 AMBIENT_STRENGTH = 1.0
@@ -22,11 +24,12 @@ def reset_scene() -> bpy.types.Scene:
     return bpy.context.scene
 
 
-def material_for(key: str) -> bpy.types.Material:
+def material_for(key: str, palette: Mapping[str, PaletteEntry] | None = None) -> bpy.types.Material:
     existing = bpy.data.materials.get(key)
     if existing is not None:
         return existing
-    entry = PALETTE[key]
+    active_palette = palette if palette is not None else PALETTE
+    entry = active_palette[key]
     color = (*hex_to_linear_rgb(entry.hex), 1.0)
     material = bpy.data.materials.new(key)
     material.use_nodes = True
@@ -40,7 +43,7 @@ def material_for(key: str) -> bpy.types.Material:
     return material
 
 
-def _build_mesh_datablock(part: Part, voxel_size: float) -> bpy.types.Mesh:
+def _build_mesh_datablock(part: Part, voxel_size: float, palette: Mapping[str, PaletteEntry] | None = None) -> bpy.types.Mesh:
     data = build_mesh(part.grid)
     vertices = [
         tuple((corner[axis] - part.pivot[axis]) * voxel_size for axis in range(3))
@@ -50,7 +53,7 @@ def _build_mesh_datablock(part: Part, voxel_size: float) -> bpy.types.Mesh:
     mesh.from_pydata(vertices, [], data.faces)
     keys = sorted(set(data.face_keys))
     for key in keys:
-        mesh.materials.append(material_for(key))
+        mesh.materials.append(material_for(key, palette))
     slot = {key: index for index, key in enumerate(keys)}
     mesh.polygons.foreach_set("material_index", [slot[key] for key in data.face_keys])
     mesh.update()
@@ -64,7 +67,7 @@ def _place(obj: bpy.types.Object, position: Vec3, parent: bpy.types.Object | Non
     obj.location = tuple((position[i] - parent_position[i]) * voxel_size for i in range(3))
 
 
-def build_model(spec: ModelSpec, scene: bpy.types.Scene) -> list[bpy.types.Object]:
+def build_model(spec: ModelSpec, scene: bpy.types.Scene, palette: Mapping[str, PaletteEntry] | None = None) -> list[bpy.types.Object]:
     """Create the spec's objects in the scene. The first returned object is the root."""
     validate_spec(spec)
     collection = scene.collection
@@ -80,7 +83,7 @@ def build_model(spec: ModelSpec, scene: bpy.types.Scene) -> list[bpy.types.Objec
         collection.objects.link(objects[root_name])
 
     for part in spec.parts:
-        obj = bpy.data.objects.new(part.name, _build_mesh_datablock(part, spec.voxel_size))
+        obj = bpy.data.objects.new(part.name, _build_mesh_datablock(part, spec.voxel_size, palette))
         collection.objects.link(obj)
         objects[part.name] = obj
         positions[part.name] = part.pivot
@@ -158,7 +161,7 @@ def _aim(obj: bpy.types.Object, direction: Vector) -> None:
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def _add_bloom(scene: bpy.types.Scene) -> None:
+def _add_bloom(scene: bpy.types.Scene, bloom_strength: float = BLOOM_STRENGTH) -> None:
     tree = bpy.data.node_groups.new("PreviewBloom", "CompositorNodeTree")
     tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     layers = tree.nodes.new("CompositorNodeRLayers")
@@ -166,15 +169,16 @@ def _add_bloom(scene: bpy.types.Scene) -> None:
     output = tree.nodes.new("NodeGroupOutput")
     glare.inputs["Type"].default_value = "Bloom"
     glare.inputs["Threshold"].default_value = 1.0
-    glare.inputs["Strength"].default_value = BLOOM_STRENGTH
+    glare.inputs["Strength"].default_value = bloom_strength
     glare.inputs["Size"].default_value = 0.5
     tree.links.new(layers.outputs["Image"], glare.inputs["Image"])
     tree.links.new(glare.outputs["Image"], output.inputs["Image"])
     scene.compositing_node_group = tree
 
 
-def setup_preview(scene: bpy.types.Scene, spec: ModelSpec) -> None:
+def setup_preview(scene: bpy.types.Scene, spec: ModelSpec, preset: RenderPreset | None = None) -> None:
     """Add camera, light and dark backdrop framing the whole model."""
+    active_preset = preset or RenderPreset()
     lo, hi = _world_bounds(spec)
     centre = (lo + hi) / 2
     diagonal = (hi - lo).length
@@ -193,22 +197,22 @@ def setup_preview(scene: bpy.types.Scene, spec: ModelSpec) -> None:
     # key from the camera's upper left, weaker fill from its right
     up = Vector((0.0, 0.0, 1.0))
     right = (-toward_camera).cross(up).normalized()
-    _add_sun(scene, "PreviewKey", toward_camera * 0.6 - right * 0.5 + up * 0.9, KEY_STRENGTH)
-    _add_sun(scene, "PreviewFill", toward_camera * 0.6 + right * 0.8 + up * 0.2, FILL_STRENGTH)
+    _add_sun(scene, "PreviewKey", toward_camera * 0.6 - right * 0.5 + up * 0.9, active_preset.key_strength)
+    _add_sun(scene, "PreviewFill", toward_camera * 0.6 + right * 0.8 + up * 0.2, active_preset.fill_strength)
 
     world = bpy.data.worlds.new("PreviewWorld")
     world.use_nodes = True
     background = world.node_tree.nodes["Background"]
-    background.inputs["Color"].default_value = BACKDROP_COLOR
-    background.inputs["Strength"].default_value = AMBIENT_STRENGTH
+    background.inputs["Color"].default_value = active_preset.backdrop_color
+    background.inputs["Strength"].default_value = active_preset.ambient_strength
     scene.world = world
 
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = PREVIEW_RESOLUTION_PX
-    scene.render.resolution_y = PREVIEW_RESOLUTION_PX
+    scene.render.resolution_x = active_preset.resolution_px
+    scene.render.resolution_y = active_preset.resolution_px
     scene.render.image_settings.file_format = "PNG"
     scene.view_settings.view_transform = "Standard"
-    _add_bloom(scene)
+    _add_bloom(scene, active_preset.bloom_strength)
 
 
 def render_preview(scene: bpy.types.Scene, path: Path) -> None:
@@ -216,10 +220,15 @@ def render_preview(scene: bpy.types.Scene, path: Path) -> None:
     bpy.ops.render.render(write_still=True)
 
 
-def build_and_export(spec: ModelSpec, out_dir: Path) -> None:
+def build_and_export(
+    spec: ModelSpec,
+    out_dir: Path,
+    palette: Mapping[str, PaletteEntry] | None = None,
+    preset: RenderPreset | None = None,
+) -> None:
     """Build one spec from scratch and write its .blend, exports and preview PNG."""
     scene = reset_scene()
-    objects = build_model(spec, scene)
+    objects = build_model(spec, scene, palette)
     model_dir = out_dir / spec.category
     preview_dir = out_dir / "previews"
     model_dir.mkdir(parents=True, exist_ok=True)
@@ -228,5 +237,5 @@ def build_and_export(spec: ModelSpec, out_dir: Path) -> None:
     base_path = model_dir / spec.name
     export_model(objects, base_path)
     bpy.ops.wm.save_as_mainfile(filepath=str(base_path.with_suffix(".blend")))
-    setup_preview(scene, spec)
+    setup_preview(scene, spec, preset)
     render_preview(scene, preview_dir / f"{spec.name}.png")

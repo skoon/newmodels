@@ -1,0 +1,43 @@
+"""Theme specification and rendering presets."""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from voxelkit.config import PREVIEW_RESOLUTION_PX
+from voxelkit.model import ModelSpec
+from voxelkit.palette import PaletteEntry
+
+
+@dataclass(frozen=True)
+class RenderPreset:
+    """Settings for preview rendering and environment lighting."""
+
+    backdrop_color: tuple[float, float, float, float] = (0.012, 0.014, 0.03, 1.0)
+    ambient_strength: float = 1.0
+    key_strength: float = 3.5
+    fill_strength: float = 1.2
+    bloom_strength: float = 0.35
+    resolution_px: int = PREVIEW_RESOLUTION_PX
+
+
+@dataclass(frozen=True)
+class Theme:
+    """A self-contained theme packet: palette, render style, wear rules, and models."""
+
+    name: str
+    display_name: str
+    description: str
+    palette: Mapping[str, PaletteEntry]
+    render_preset: RenderPreset = field(default_factory=RenderPreset)
+    people: tuple[Any, ...] = ()
+    furniture: tuple[Any, ...] = ()
+    weapons: tuple[Any, ...] = ()
+    vehicles: tuple[Any, ...] = ()
+    spec_provider: Callable[[], list[ModelSpec]] | None = None
+
+    def all_specs(self) -> list[ModelSpec]:
+        if self.spec_provider is not None:
+            return self.spec_provider()
+        modules = (*self.people, *self.furniture, *self.weapons, *self.vehicles)
+        return [spec for module in modules for spec in module.build()]
