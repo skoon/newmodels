@@ -4,3 +4,4 @@ dist/
 .venv
 out
 uv.lock
+__pycache__/
