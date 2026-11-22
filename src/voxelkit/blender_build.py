@@ -43,8 +43,14 @@ def material_for(key: str, palette: Mapping[str, PaletteEntry] | None = None) ->
     return material
 
 
-def _build_mesh_datablock(part: Part, voxel_size: float, palette: Mapping[str, PaletteEntry] | None = None) -> bpy.types.Mesh:
-    data = build_mesh(part.grid)
+def _build_mesh_datablock(
+    part: Part,
+    voxel_size: float,
+    palette: Mapping[str, PaletteEntry] | None = None,
+    *,
+    greedy: bool = False,
+) -> bpy.types.Mesh:
+    data = build_mesh(part.grid, greedy=greedy)
     vertices = [
         tuple((corner[axis] - part.pivot[axis]) * voxel_size for axis in range(3))
         for corner in data.vertices
@@ -83,7 +89,10 @@ def build_model(spec: ModelSpec, scene: bpy.types.Scene, palette: Mapping[str, P
         collection.objects.link(objects[root_name])
 
     for part in spec.parts:
-        obj = bpy.data.objects.new(part.name, _build_mesh_datablock(part, spec.voxel_size, palette))
+        obj = bpy.data.objects.new(
+            part.name,
+            _build_mesh_datablock(part, spec.voxel_size, palette, greedy=spec.greedy_mesh),
+        )
         collection.objects.link(obj)
         objects[part.name] = obj
         positions[part.name] = part.pivot

@@ -36,6 +36,8 @@ class ModelSpec:
     voxel_size: float = VOXEL_SIZE_M
     # direction from the model toward the preview camera
     preview_dir: Vec3 = (0.8, -1.0, 0.6)
+    # when True, adjacent coplanar same-material faces are merged into larger quads
+    greedy_mesh: bool = False
 
     def part(self, name: str) -> Part:
         for part in self.parts:

@@ -2,6 +2,7 @@
 
 from typing import Mapping
 
+from hd_models import registry as cyberpunk_hd_registry
 from models import registry as cyberpunk_registry
 from voxelkit.palette import PALETTE as CYBERPUNK_PALETTE
 from voxelkit.theme import RenderPreset, Theme
@@ -78,6 +79,11 @@ def _cyberpunk_theme() -> Theme:
         weapons=cyberpunk_registry.WEAPONS,
         vehicles=getattr(cyberpunk_registry, "VEHICLES", ()),
         spec_provider=cyberpunk_registry.all_specs,
+        hd_structures=cyberpunk_hd_registry.STRUCTURES,
+        hd_props=cyberpunk_hd_registry.PROPS,
+        hd_vehicles=cyberpunk_hd_registry.VEHICLES,
+        hd_people=cyberpunk_hd_registry.PEOPLE,
+        hd_spec_provider=cyberpunk_hd_registry.all_specs,
     )
 
 

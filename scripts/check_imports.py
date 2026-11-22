@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from voxelkit.config import OUT_DIR  # noqa: E402
+from voxelkit.config import HD_OUT_DIR, OUT_DIR  # noqa: E402
 from voxelkit.glb import read_glb, summarise, validate_glb  # noqa: E402
 
 UNITY_HUB = Path("C:/Program Files/Unity/Hub/Editor")
@@ -242,7 +242,7 @@ def _finish(project: Path, keep: bool, label: str) -> None:
         shutil.rmtree(project, ignore_errors=True)
 
 
-def unity_pass(editor: Path, keep: bool, timeout_s: int) -> int:
+def unity_pass(editor: Path, export_dir: Path, keep: bool, timeout_s: int) -> int:
     if UNITY_PROJECT.exists():
         shutil.rmtree(UNITY_PROJECT)
     models = UNITY_PROJECT / "Assets" / "Models"
@@ -255,7 +255,7 @@ def unity_pass(editor: Path, keep: bool, timeout_s: int) -> int:
         f"m_EditorVersion: {editor.parent.parent.name}\n", encoding="utf-8"
     )
     (editor_dir / "ImportCheck.cs").write_text(IMPORT_SCRIPT, encoding="utf-8")
-    exports = sorted(OUT_DIR.glob("*/*.fbx"))
+    exports = sorted(export_dir.glob("*/*.fbx"))
     for path in exports:
         shutil.copy2(path, models / path.name)
 
@@ -287,7 +287,7 @@ def unity_pass(editor: Path, keep: bool, timeout_s: int) -> int:
     return exit_code
 
 
-def godot_pass(binary: Path, keep: bool, timeout_s: int) -> int:
+def godot_pass(binary: Path, export_dir: Path, keep: bool, timeout_s: int) -> int:
     if GODOT_PROJECT.exists():
         shutil.rmtree(GODOT_PROJECT)
     models = GODOT_PROJECT / "models"
@@ -295,7 +295,7 @@ def godot_pass(binary: Path, keep: bool, timeout_s: int) -> int:
     (GODOT_PROJECT / "project.godot").write_text(GODOT_PROJECT_FILE, encoding="utf-8")
     (GODOT_PROJECT / "check_scene.gd").write_text(GODOT_CHECK_SCRIPT, encoding="utf-8")
 
-    exports = sorted(OUT_DIR.glob("*/*.glb"))
+    exports = sorted(export_dir.glob("*/*.glb"))
     for path in exports:
         shutil.copy2(path, models / path.name)
 
@@ -346,13 +346,32 @@ def main(argv: list[str] | None = None) -> int:
         "--godot", nargs="?", const="auto", metavar="BINARY",
         help="import the GLB exports with Godot 4; omit the value to auto-detect",
     )
+    parser.add_argument(
+        "--hd", action="store_true",
+        help="check the parallel HD exports under out/hd/ instead of out/",
+    )
+    parser.add_argument(
+        "--theme", metavar="THEME",
+        help="check a specific theme subfolder (combines with --hd if set)",
+    )
+    parser.add_argument(
+        "--dir", type=Path, metavar="PATH",
+        help="explicit export root directory containing <category>/*.glb files",
+    )
     parser.add_argument("--keep", action="store_true", help="keep the temporary projects")
     parser.add_argument("--timeout", type=int, default=1800, help="per-step timeout in seconds")
     args = parser.parse_args(argv)
 
-    exports = sorted(OUT_DIR.glob("*/*.glb"))
+    if args.dir is not None:
+        export_dir = args.dir
+    else:
+        base = HD_OUT_DIR if args.hd else OUT_DIR
+        export_dir = base / args.theme if (args.theme and args.theme != "cyberpunk") else base
+
+    exports = sorted(export_dir.glob("*/*.glb"))
     if not exports:
-        print(f"no GLB exports under {OUT_DIR}; run scripts/build_all.py first")
+        builder = "scripts/build_hd.py" if args.hd else "scripts/build_all.py"
+        print(f"no GLB exports under {export_dir}; run {builder} first")
         return 2
 
     failures = structural_pass(exports)
@@ -363,14 +382,14 @@ def main(argv: list[str] | None = None) -> int:
         if editor is None or not editor.exists():
             print(f"unity: no editor at {editor or UNITY_HUB}; pass --unity PATH")
             return 2
-        exit_code |= unity_pass(editor, args.keep, args.timeout)
+        exit_code |= unity_pass(editor, export_dir, args.keep, args.timeout)
 
     if args.godot is not None:
         godot = find_godot(args.godot)
         if godot is None or not godot.exists():
             print(f"godot: no binary found; pass --godot PATH")
             return 2
-        exit_code |= godot_pass(godot, args.keep, args.timeout)
+        exit_code |= godot_pass(godot, export_dir, args.keep, args.timeout)
 
     return exit_code
 

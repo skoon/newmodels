@@ -110,3 +110,51 @@ def test_wear_with_no_matching_voxels_raises() -> None:
     grid.set((0, 0, 0), "lamp")
     with pytest.raises(ValueError):
         apply_wear(grid, _rules(), TEST_PALETTE, seed=1)
+
+
+def test_wear_supports_custom_stain_radius() -> None:
+    grid = VoxelGrid()
+    grid.fill_box((0, 0, 0), (15, 15, 1), "body")
+    small = apply_wear(
+        grid,
+        WearRules(
+            stain_map={"body": ("stain",)},
+            stain_count=2,
+            chip_chance=0.0,
+            dead_chance=0.0,
+            stain_radius=(1, 1),
+        ),
+        TEST_PALETTE,
+        seed=7,
+    )
+    large = apply_wear(
+        grid,
+        WearRules(
+            stain_map={"body": ("stain",)},
+            stain_count=2,
+            chip_chance=0.0,
+            dead_chance=0.0,
+            stain_radius=(4, 4),
+        ),
+        TEST_PALETTE,
+        seed=7,
+    )
+    small_stains = sum(1 for _, k in small.items() if k == "stain")
+    large_stains = sum(1 for _, k in large.items() if k == "stain")
+    assert 0 < small_stains < large_stains
+
+
+def test_wear_rejects_invalid_stain_radius() -> None:
+    with pytest.raises(ValueError):
+        apply_wear(
+            _lit_box(),
+            WearRules(
+                stain_map={"body": ("stain",)},
+                stain_count=1,
+                chip_chance=0.0,
+                dead_chance=0.0,
+                stain_radius=(3, 1),
+            ),
+            TEST_PALETTE,
+            seed=1,
+        )
