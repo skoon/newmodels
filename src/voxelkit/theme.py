@@ -38,8 +38,10 @@ class Theme:
     # Parallel high-detail / large-scale model tracks (reusing this theme's palette & render preset)
     hd_structures: tuple[Any, ...] = ()
     hd_props: tuple[Any, ...] = ()
+    hd_furniture: tuple[Any, ...] = ()
     hd_vehicles: tuple[Any, ...] = ()
     hd_people: tuple[Any, ...] = ()
+    hd_weapons: tuple[Any, ...] = ()
     hd_spec_provider: Callable[[], list[ModelSpec]] | None = None
 
     def all_specs(self) -> list[ModelSpec]:
@@ -51,5 +53,12 @@ class Theme:
     def all_hd_specs(self) -> list[ModelSpec]:
         if self.hd_spec_provider is not None:
             return self.hd_spec_provider()
-        modules = (*self.hd_structures, *self.hd_props, *self.hd_vehicles, *self.hd_people)
+        modules = (
+            *self.hd_structures,
+            *self.hd_props,
+            *self.hd_furniture,
+            *self.hd_vehicles,
+            *self.hd_people,
+            *self.hd_weapons,
+        )
         return [spec for module in modules for spec in module.build()]

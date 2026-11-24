@@ -1,0 +1,1 @@
+"""Fantasy HD hero props."""

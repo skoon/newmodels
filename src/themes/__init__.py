@@ -81,8 +81,10 @@ def _cyberpunk_theme() -> Theme:
         spec_provider=cyberpunk_registry.all_specs,
         hd_structures=cyberpunk_hd_registry.STRUCTURES,
         hd_props=cyberpunk_hd_registry.PROPS,
+        hd_furniture=cyberpunk_hd_registry.FURNITURE,
         hd_vehicles=cyberpunk_hd_registry.VEHICLES,
         hd_people=cyberpunk_hd_registry.PEOPLE,
+        hd_weapons=cyberpunk_hd_registry.WEAPONS,
         hd_spec_provider=cyberpunk_hd_registry.all_specs,
     )
 

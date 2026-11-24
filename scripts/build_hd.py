@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from themes import get_theme  # noqa: E402
+from themes import get_theme, list_themes  # noqa: E402
 from voxelkit.blender_build import build_and_export  # noqa: E402
 from voxelkit.config import HD_OUT_DIR, HD_PREVIEW_RESOLUTION_PX  # noqa: E402
 from voxelkit.mesher import build_mesh  # noqa: E402
@@ -74,8 +74,7 @@ def _mesh_stats(spec: ModelSpec) -> tuple[int, int, int]:
     return voxels, naive_faces, greedy_faces
 
 
-def main() -> None:
-    theme_name, resolution, prefixes = _parse_args(sys.argv)
+def _build_theme(theme_name: str, resolution: int, prefixes: list[str]) -> None:
     theme = get_theme(theme_name)
     validate_palette(theme.palette)
 
@@ -96,6 +95,16 @@ def main() -> None:
             f"built [hd:{theme.name}] {spec.category}/{spec.name} "
             f"({voxels:,} voxels, {built_faces:,}/{naive_faces:,} quads, {mode})"
         )
+
+
+def main() -> None:
+    theme_name, resolution, prefixes = _parse_args(sys.argv)
+    if theme_name == "all":
+        for name in list_themes():
+            if get_theme(name).all_hd_specs():
+                _build_theme(name, resolution, prefixes)
+    else:
+        _build_theme(theme_name, resolution, prefixes)
 
 
 if __name__ == "__main__":

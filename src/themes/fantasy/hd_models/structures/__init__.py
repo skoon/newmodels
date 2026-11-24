@@ -1,0 +1,1 @@
+"""Fantasy HD architectural structures."""
