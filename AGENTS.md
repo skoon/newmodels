@@ -31,7 +31,7 @@ about two seconds. Only the export/render pass needs Blender.
 
 ```bashuv run pytest                       # 750 tests, ~23s
 
-"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" \
+"/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" \
   --background --python-exit-code 1 --python scripts/build_all.py
 
 uv run python scripts/check_imports.py                # validate every GLB export

@@ -41,6 +41,8 @@ class Theme:
     hd_vehicles: tuple[Any, ...] = ()
     hd_people: tuple[Any, ...] = ()
     hd_spec_provider: Callable[[], list[ModelSpec]] | None = None
+    # when set, build_hd.py writes <name>.manifest.json next to each export
+    manifest_provider: Callable[[ModelSpec], dict[str, Any]] | None = None
 
     def all_specs(self) -> list[ModelSpec]:
         if self.spec_provider is not None:

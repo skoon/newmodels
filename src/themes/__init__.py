@@ -48,7 +48,7 @@ def get_theme(name: str) -> Theme:
 
 def list_themes() -> list[str]:
     # Ensure standard themes are discovered
-    for t in ("cyberpunk", "fantasy", "superhero", "scifi"):
+    for t in ("cyberpunk", "fantasy", "superhero", "scifi", "retro"):
         try:
             get_theme(t)
         except (ImportError, KeyError):
