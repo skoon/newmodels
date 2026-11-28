@@ -18,7 +18,7 @@ def build_clean() -> VoxelGrid:
     grid.fill_box((-HALF_CELL, -HALF_CELL, -4), (HALF_CELL - 1, HALF_CELL - 1, -2), "hull_dark")
     for x0, x1 in _SPANS:
         for y0, y1 in _SPANS:
-            grid.fill_box((x0, y0, -1), (x1, y1, -1), "hull")
+            grid.fill_box((x0, y0, -1), (x1, y1, -1), "deck")
             for cx, cy in ((x0 + 2, y0 + 2), (x1 - 2, y0 + 2), (x0 + 2, y1 - 2), (x1 - 2, y1 - 2)):
                 grid.set((cx, cy, -1), "rust_dark")
     return grid

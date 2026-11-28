@@ -61,6 +61,21 @@ EXPECTED_BASE_IDS: set[str] = {
     "emp_mine",
     "toxin_dart",
     "armor_plate",
+    # M2a
+    "quartermaster",
+    "dock_worker",
+    "station_doctor",
+    "grappler",
+    "scatter_cannon",
+    "data_tape",
+    "robot_arm",
+    "cargo_crane",
+    "vending_machine",
+    "bunk",
+    "locker",
+    "med_station",
+    "cryo_pod",
+    "hazard_barrier",
 }
 
 RETRO_SPECS = RETRO_THEME.all_hd_specs()
@@ -765,7 +780,12 @@ def test_security_bot_is_a_humanoid_robot() -> None:
 
 # --- Task 10: weapons --------------------------------------------------------------------
 
-WEAPON_LENGTHS = {"rivet_pistol": (10, 16), "plasma_rifle": (32, 40), "arc_thrower": (24, 32)}
+WEAPON_LENGTHS = {
+    "rivet_pistol": (10, 16),
+    "plasma_rifle": (32, 40),
+    "arc_thrower": (24, 32),
+    "scatter_cannon": (20, 28),  # M2a: short and wide
+}
 WEAPON_SPECS = _specs_where(lambda s: s.category == "weapons")
 
 
@@ -806,6 +826,13 @@ def test_weapon_signature_keys() -> None:
     assert "plasma_orange" in _merged(_clean("plasma_rifle")).keys_used()
     arc = _merged(_clean("arc_thrower")).keys_used()
     assert "led_cyan" in arc and "hazard_black" in arc
+    scatter = _merged(_clean("scatter_cannon")).keys_used()
+    assert "led_red" in scatter and any(k.startswith("rust_") for k in scatter)
+
+
+def test_scatter_cannon_is_wide() -> None:
+    lo, hi = _merged(_clean("scatter_cannon")).bounds()
+    assert hi[0] - lo[0] + 1 >= 8, "a wide, double barrel"
 
 
 # --- Task 11: items and ability props -------------------------------------------------
@@ -823,6 +850,7 @@ ITEM_IDS = (
     "emp_mine",
     "toxin_dart",
     "armor_plate",
+    "data_tape",
 )
 ITEM_SPECS = _specs_where(lambda s: s.category == "items")
 # approximate (x, y, z) sizes from the plan, each allowed +-3 voxels
@@ -837,6 +865,7 @@ ITEM_SIZES = {
     "emp_mine": (14, 14, 3),
     "toxin_dart": (2, 2, 10),
     "armor_plate": (18, 13, 5),
+    "data_tape": (12, 8, 3),
 }
 
 
@@ -882,6 +911,7 @@ def test_item_signature_keys() -> None:
         "emp_mine": {"led_cyan"},
         "toxin_dart": {"toxin_green"},
         "armor_plate": {"led_cyan"},
+        "data_tape": {"led_amber"},
     }
     for item_id, keys in expect.items():
         assert keys <= _merged(_clean(item_id)).keys_used(), item_id
@@ -889,3 +919,217 @@ def test_item_signature_keys() -> None:
     assert any(k.startswith("rust") for k in scrap) and any(k.startswith("hull") for k in scrap)
     plate = _merged(_clean("armor_plate")).keys_used()  # shade noise renames hull/suit keys to <key>_<n>
     assert any(k.startswith("hull") for k in plate) and any(k.startswith("suit_orange") for k in plate)
+
+
+# --- M2a Task 1: wall and floor colours from the reference images ---
+
+
+def _rgb(hex_value: str) -> tuple[int, int, int]:
+    return int(hex_value[1:3], 16), int(hex_value[3:5], 16), int(hex_value[5:7], 16)
+
+
+def _ramp_luminance(base: str) -> float:
+    lum = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in (_rgb(PALETTE[s].hex) for s in SHADE_RAMPS[base])]
+    return sum(lum) / len(lum)
+
+
+def test_deck_ramp_is_darker_than_hull() -> None:
+    assert _ramp_luminance("deck") < _ramp_luminance("hull")
+
+
+@pytest.mark.parametrize("base", ["hull", "deck"])
+def test_wall_and_floor_ramps_are_warm(base: str) -> None:
+    for shade in SHADE_RAMPS[base]:
+        r, g, b = _rgb(PALETTE[shade].hex)
+        assert r >= g >= b, (shade, PALETTE[shade].hex)
+
+
+def test_floor_plate_uses_deck() -> None:
+    spec = next(s for s in RETRO_SPECS if s.name.startswith("floor_plate_clean"))
+    used = _merged(spec).keys_used()
+    assert any(k.startswith("deck_") for k in used), sorted(used)
+    assert not any(k.startswith("hull_") and not k.startswith("hull_dark") for k in used), sorted(used)
+
+
+# --- M2a Task 2: stocky body option and the station NPCs ---
+
+NPC_IDS = ("quartermaster", "dock_worker", "station_doctor")
+
+
+def _span(grid: VoxelGrid, axis: int) -> int:
+    lo, hi = grid.bounds()
+    return hi[axis] - lo[axis] + 1
+
+
+def test_stocky_body_is_deeper_not_wider() -> None:
+    from themes.retro.templates.hd_body import Outfit, build_body
+
+    outfit = Outfit("suit_dark", "rust_dark", "rubber", "hull_dark", "dome_cyan")
+    plain, stocky = build_body(outfit), build_body(outfit, stocky=True)
+    for name in ("torso", "pelvis"):
+        assert _span(stocky[name], 0) == _span(plain[name], 0), name
+        assert _span(stocky[name], 1) == _span(plain[name], 1) + 3, name
+        assert stocky[name].bounds()[0][1] == plain[name].bounds()[0][1] - 2, f"{name}: 2 deeper at the front"
+    for name in set(plain) - {"torso", "pelvis"}:
+        assert dict(stocky[name].items()) == dict(plain[name].items()), name
+
+
+def test_npc_infos() -> None:
+    for npc_id in NPC_IDS:
+        info = ASSETS[npc_id]
+        assert (info.act, info.category, info.rig) == ("station", "characters", "humanoid"), npc_id
+        names = sorted(s.name for s in _specs_for(npc_id))
+        assert names == [f"{npc_id}_clean", f"{npc_id}_worn"]
+
+
+def _front_keys(grid: VoxelGrid, z_lo: int, z_hi: int) -> set[str]:
+    """Keys on the front-most voxel of each (x, z) column between z_lo and z_hi."""
+    front: dict[tuple[int, int], tuple[int, str]] = {}
+    for (x, y, z), key in grid.items():
+        if z_lo <= z <= z_hi and ((x, z) not in front or y < front[(x, z)][0]):
+            front[(x, z)] = (y, key)
+    return {key for _, key in front.values()}
+
+
+def test_npc_signature_details() -> None:
+    from themes.retro.models.characters import dock_worker, quartermaster, station_doctor
+    from themes.retro.templates.hd_body import Outfit, build_body
+
+    qm = quartermaster.build_parts()
+    plain_torso = build_body(Outfit("x", "x", "x", "x", "x"))["torso"]
+    assert qm["torso"].bounds()[1][1] == plain_torso.bounds()[1][1] + 1, "quartermaster is stocky (deeper back)"
+    assert {"rust_dark", "hull_dark"} <= _front_keys(qm["torso"], 34, 49), "apron of pouches"
+    assert "crt_green" in _front_keys(qm["head"], 56, 60), "CRT goggles"
+
+    dw = dock_worker.build_parts()
+    dw_keys = set().union(*(g.keys_used() for g in dw.values()))
+    assert {"hazard_yellow", "hazard_black"} <= dw_keys, "hazard-striped coveralls"
+    assert "rust_dark" in dw["pelvis"].keys_used(), "tool belt"
+    assert "glass_dark" in _front_keys(dw["head"], 55, 61), "welding visor"
+
+    doc = station_doctor.build_parts()
+    assert "suit_white" in doc["leg_r"].keys_used() and "suit_white" in doc["leg_l"].keys_used(), "coat to the knees"
+    assert min(z for (_, _, z), k in doc["leg_r"].items() if k == "suit_white") <= 16, "the coat is long"
+    shoulder = doc["arm_r"].keys_used() | doc["arm_l"].keys_used()
+    assert "medical_red" in shoulder, "red cross shoulder plate"
+
+
+# --- M2a Task 3: the Grappler (hover rig) ---
+
+GRAPPLER_ARMS = ("fl", "fr", "bl", "br")
+
+
+def _grappler_parents() -> dict[str, str | None]:
+    parents: dict[str, str | None] = {"body": None}
+    for a in GRAPPLER_ARMS:
+        for i in range(1, 5):
+            parents[f"arm_{a}_{i}"] = "body" if i == 1 else f"arm_{a}_{i - 1}"
+        parents[f"claw_{a}"] = f"arm_{a}_4"
+        parents[f"jaw_{a}_l"] = f"claw_{a}"
+        parents[f"jaw_{a}_r"] = f"claw_{a}"
+    return parents
+
+
+def test_grappler_info() -> None:
+    info = ASSETS["grappler"]
+    assert (info.act, info.category, info.rig, info.footprint_cells) == ("station", "enemies", "hover", (2, 2))
+    assert [lt.marker for lt in info.lights] == ["light_eyes"]
+    assert info.lights[0].color_hex == PALETTE["eye_green"].hex
+    assert sorted(s.name for s in _specs_for("grappler")) == ["grappler_clean", "grappler_worn"]
+
+
+def test_grappler_part_chain() -> None:
+    spec = _clean("grappler")
+    assert {p.name: p.parent for p in spec.parts} == _grappler_parents()
+    markers = {m.name: m.parent for m in spec.markers}
+    assert markers["light_eyes"] == "body"
+    for a in GRAPPLER_ARMS:
+        assert markers[f"claw_{a}_tip"] == f"claw_{a}"
+
+
+def test_grappler_hovers() -> None:
+    spec = _clean("grappler")
+    parts = {p.name: p for p in spec.parts}
+    assert parts["body"].grid.bounds()[0][2] >= 48, "the body floats about 0.75 cell up"
+    assert _merged(spec).bounds()[0][2] >= 0
+
+
+def test_grappler_has_three_eyes() -> None:
+    from themes.retro.models.enemies import grappler
+
+    body = grappler.build_parts()["body"]
+    eyes = {pos for pos, key in body.items() if key == "eye_green"}
+    front_y = min(y for _, y, _ in eyes)
+    assert front_y == body.bounds()[0][1], "the eyes are on the front face"
+    regions, seen = 0, set()
+    for start in eyes:
+        if start in seen:
+            continue
+        regions += 1
+        stack = [start]
+        while stack:
+            x, y, z = stack.pop()
+            if (x, y, z) in seen or (x, y, z) not in eyes:
+                continue
+            seen.add((x, y, z))
+            stack += [(x + dx, y + dy, z + dz) for dx, dy, dz in
+                      ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+    assert regions == 3
+
+
+def test_grappler_inside_footprint() -> None:
+    lo, hi = _merged(_clean("grappler")).bounds()
+    assert lo[0] >= -64 and hi[0] <= 63 and lo[1] >= -64 and hi[1] <= 63
+
+
+# --- M2a Task 5: the eight priority-2 station props ---
+
+NEW_PROPS = ("robot_arm", "cargo_crane", "vending_machine", "bunk", "locker", "med_station", "cryo_pod", "hazard_barrier")
+# prop -> (mount, light marker or None, light colour key); every one is one cell, since the level builder
+# places one prop per cell
+NEW_PROP_PLAN: dict[str, tuple[str, str | None, str | None]] = {
+    "robot_arm": ("floor", None, None),
+    "cargo_crane": ("floor", None, None),
+    "vending_machine": ("floor", "light_front", "led_amber"),
+    "bunk": ("floor", None, None),
+    "locker": ("wall", None, None),
+    "med_station": ("wall", "light_screen", "led_green"),
+    "cryo_pod": ("floor", "light_glass", "led_cyan"),
+    "hazard_barrier": ("floor", None, None),
+}
+
+
+@pytest.mark.parametrize("spec", PROP_SPECS, ids=[s.name for s in PROP_SPECS])
+def test_props_inside_footprint(spec: ModelSpec) -> None:
+    info = info_for(spec.name)
+    if info.connects:
+        return  # connected props (pipes, cable tray) reach the cell edges by design
+    cells_x, cells_y = info.footprint_cells or (1, 1)
+    lo, hi = _merged(spec).bounds()
+    assert lo[0] >= -32 * cells_x and hi[0] <= 32 * cells_x - 1, (spec.name, lo, hi)
+    assert lo[1] >= -32 * cells_y and hi[1] <= 32 * cells_y - 1, (spec.name, lo, hi)
+
+
+def test_new_prop_infos() -> None:
+    for prop_id, (mount, marker, colour) in NEW_PROP_PLAN.items():
+        info = ASSETS[prop_id]
+        assert (info.act, info.category, info.footprint_cells, info.mount) == ("station", "props", (1, 1), mount), prop_id
+        names = sorted(s.name for s in _specs_for(prop_id))
+        if marker is None:
+            assert info.lights == (), prop_id
+            assert names == [f"{prop_id}_clean", f"{prop_id}_worn"], prop_id
+        else:
+            assert [(lt.marker, lt.color_hex) for lt in info.lights] == [(marker, PALETTE[colour].hex)], prop_id
+            assert names == sorted(f"{prop_id}_{w}_{p}" for w in ("clean", "worn") for p in ("on", "off")), prop_id
+            assert colour in _merged(_clean(prop_id)).keys_used(), prop_id
+
+
+@pytest.mark.parametrize("prop_id", NEW_PROPS)
+def test_tall_props_under_wall_height(prop_id: str) -> None:
+    for spec in _specs_for(prop_id):
+        assert _merged(spec).bounds()[1][2] < 96, spec.name
+
+
+def test_hazard_barrier_is_striped() -> None:
+    keys = _merged(_clean("hazard_barrier")).keys_used()
+    assert "hazard_black" in keys and any(k.startswith("hazard_yellow") for k in keys)

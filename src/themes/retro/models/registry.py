@@ -2,10 +2,11 @@
 
 from types import ModuleType
 
-from themes.retro.models.characters import engineer, medic, soldier
-from themes.retro.models.enemies import security_bot, spider_drone, wall_turret
+from themes.retro.models.characters import dock_worker, engineer, medic, quartermaster, soldier, station_doctor
+from themes.retro.models.enemies import grappler, security_bot, spider_drone, wall_turret
 from themes.retro.models.items import (
     armor_plate,
+    data_tape,
     deploy_turret,
     emp_mine,
     frag_grenade,
@@ -17,17 +18,25 @@ from themes.retro.models.items import (
     toxin_dart,
 )
 from themes.retro.models.props import (
+    bunk,
     cable_tray,
+    cargo_crane,
     control_panel,
     crate_large,
     crate_small,
     crate_stack,
     crt_terminal,
+    cryo_pod,
     floor_vent,
     gas_canisters,
+    hazard_barrier,
+    locker,
+    med_station,
     pipe_run_corner,
     pipe_run_straight,
+    robot_arm,
     server_rack,
+    vending_machine,
 )
 from themes.retro.models.tiles import (
     door_airlock,
@@ -45,7 +54,7 @@ from themes.retro.models.tiles import (
     wall_straight_cables,
     wall_t,
 )
-from themes.retro.models.weapons import arc_thrower, plasma_rifle, rivet_pistol
+from themes.retro.models.weapons import arc_thrower, plasma_rifle, rivet_pistol, scatter_cannon
 from voxelkit.manifest import AssetInfo
 
 TILES: tuple[ModuleType, ...] = (
@@ -76,10 +85,18 @@ PROPS: tuple[ModuleType, ...] = (
     pipe_run_corner,
     cable_tray,
     floor_vent,
+    robot_arm,
+    cargo_crane,
+    vending_machine,
+    bunk,
+    locker,
+    med_station,
+    cryo_pod,
+    hazard_barrier,
 )
-CHARACTERS: tuple[ModuleType, ...] = (soldier, engineer, medic)
-ENEMIES: tuple[ModuleType, ...] = (spider_drone, security_bot, wall_turret)
-WEAPONS: tuple[ModuleType, ...] = (rivet_pistol, plasma_rifle, arc_thrower)
+CHARACTERS: tuple[ModuleType, ...] = (soldier, engineer, medic, quartermaster, dock_worker, station_doctor)
+ENEMIES: tuple[ModuleType, ...] = (spider_drone, security_bot, wall_turret, grappler)
+WEAPONS: tuple[ModuleType, ...] = (rivet_pistol, plasma_rifle, arc_thrower, scatter_cannon)
 ITEMS: tuple[ModuleType, ...] = (
     medkit,
     stim_injector,
@@ -91,6 +108,7 @@ ITEMS: tuple[ModuleType, ...] = (
     emp_mine,
     toxin_dart,
     armor_plate,
+    data_tape,
 )
 
 ALL_MODULES: tuple[ModuleType, ...] = (*TILES, *PROPS, *CHARACTERS, *ENEMIES, *WEAPONS, *ITEMS)

@@ -113,6 +113,41 @@ def test_apply_keeps_ledger_entries_for_files_not_in_this_sync(tmp_path: Path) -
     }
 
 
+def test_untracked_dest_identical_to_source_skips(tmp_path: Path) -> None:
+    dest = tmp_path / "dest"
+    manifest = _export(tmp_path / "src", "crate_clean")
+    orphan = dest / "station" / "props" / "crate_clean.fbx"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_bytes(b"fbx crate_clean")
+    kinds = {a.src.name: a.kind for a in plan_sync([manifest], dest, {})}
+    assert kinds == {"crate_clean.fbx": "skip", "crate_clean.manifest.json": "copy"}
+
+
+def test_apply_records_ledger_for_files_copied_before_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    from voxelkit import unity_sync
+
+    dest = tmp_path / "dest"
+    ledger_path = tmp_path / "ledger.json"
+    manifests = [_export(tmp_path / "src", n) for n in ("a_clean", "b_clean")]
+    actions = plan_sync(manifests, dest, {})
+    real_copy = shutil.copyfile
+
+    def failing_copy(src: Path, dst: Path) -> None:
+        if Path(src).name == "b_clean.fbx":
+            raise OSError(22, "Invalid argument", str(dst))
+        real_copy(src, dst)
+
+    monkeypatch.setattr(unity_sync.shutil, "copyfile", failing_copy)
+    with pytest.raises(OSError):
+        apply_sync(actions, dest, ledger_path)
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    assert set(ledger) == {"station/props/a_clean.fbx", "station/props/a_clean.manifest.json"}
+
+
 def test_dest_layout_uses_act_and_category(tmp_path: Path) -> None:
     dest = tmp_path / "dest"
     manifest = _export(tmp_path / "src", "medkit_clean", act="shared", category="items")

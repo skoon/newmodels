@@ -73,17 +73,28 @@ def mirror_part(grid: VoxelGrid) -> VoxelGrid:
     return VoxelGrid({(-1 - x, y, z): key for (x, y, z), key in grid.items()})
 
 
-def _pelvis(o: Outfit) -> VoxelGrid:
+# a stocky build is deeper front to back (2 voxels in front, 1 behind), never wider, so it can't meet the arms
+STOCKY_FRONT = 2
+STOCKY_BACK = 1
+
+
+def _depth(stocky: bool) -> tuple[int, int]:
+    return (STOCKY_FRONT, STOCKY_BACK) if stocky else (0, 0)
+
+
+def _pelvis(o: Outfit, stocky: bool = False) -> VoxelGrid:
+    front, back = _depth(stocky)
     g = VoxelGrid()
-    g.fill_box((-8, -5, 26), (7, 4, 33), o.suit)
-    g.fill_box((-8, -5, 32), (7, 4, 33), o.suit_accent)
+    g.fill_box((-8, -5 - front, 26), (7, 4 + back, 33), o.suit)
+    g.fill_box((-8, -5 - front, 32), (7, 4 + back, 33), o.suit_accent)
     return g
 
 
-def _torso(o: Outfit) -> VoxelGrid:
+def _torso(o: Outfit, stocky: bool = False) -> VoxelGrid:
+    front, back = _depth(stocky)
     g = VoxelGrid()
-    g.fill_box((-10, -6, 34), (9, 5, 51), o.suit)
-    g.fill_box((-10, -6, 34), (9, 5, 35), o.suit_accent)
+    g.fill_box((-10, -6 - front, 34), (9, 5 + back, 51), o.suit)
+    g.fill_box((-10, -6 - front, 34), (9, 5 + back, 35), o.suit_accent)
     g.fill_box((-4, -4, 50), (3, 3, 51), o.suit_accent)
     return g
 
@@ -128,15 +139,15 @@ def _shin_r(o: Outfit) -> VoxelGrid:
     return g
 
 
-def build_body(outfit: Outfit) -> dict[str, VoxelGrid]:
-    """Base body grids keyed by skeleton part name."""
+def build_body(outfit: Outfit, stocky: bool = False) -> dict[str, VoxelGrid]:
+    """Base body grids keyed by skeleton part name; ``stocky`` deepens the torso and pelvis."""
     right = {
         "arm_r": _arm_r(outfit),
         "forearm_r": _forearm_r(outfit),
         "leg_r": _leg_r(outfit),
         "shin_r": _shin_r(outfit),
     }
-    body = {"pelvis": _pelvis(outfit), "torso": _torso(outfit), "head": _head(outfit)}
+    body = {"pelvis": _pelvis(outfit, stocky), "torso": _torso(outfit, stocky), "head": _head(outfit)}
     for name, grid in right.items():
         body[name] = grid
         body[name[:-2] + "_l"] = mirror_part(grid)

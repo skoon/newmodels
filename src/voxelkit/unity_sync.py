@@ -2,7 +2,8 @@
 
 Each sync records the sha256 of every file it wrote in a ledger. A destination file that the
 ledger does not know, or whose hash no longer matches, was put there or edited by hand, so the
-sync stops and lists every such file instead of overwriting it.
+sync stops and lists every such file instead of overwriting it. A destination already identical
+to its source is skipped either way, since nothing would be overwritten.
 """
 
 import hashlib
@@ -51,9 +52,11 @@ def _decide(src: Path, dest: Path, dest_root: Path, ledger: Mapping[str, str]) -
     if not dest.exists():
         return SyncAction("copy", src, dest)
     current = _sha256(dest)
+    if _sha256(src) == current:
+        return SyncAction("skip", src, dest)
     if ledger.get(_ledger_key(dest, dest_root)) != current:
         return None
-    return SyncAction("skip" if _sha256(src) == current else "copy", src, dest)
+    return SyncAction("copy", src, dest)
 
 
 def plan_sync(
@@ -99,11 +102,13 @@ def read_ledger(ledger_path: Path) -> dict[str, str]:
 def apply_sync(actions: list[SyncAction], dest_root: Path, ledger_path: Path) -> None:
     """Copy every ``copy`` action and record what was written; other ledger entries are kept."""
     ledger = read_ledger(ledger_path)
-    for action in actions:
-        if action.kind == "copy":
-            action.dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(action.src, action.dest)
-        ledger[_ledger_key(action.dest, dest_root)] = _sha256(action.dest)
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(dict(sorted(ledger.items())), indent=2) + "\n"
-    ledger_path.write_text(text, encoding="utf-8")
+    try:
+        for action in actions:
+            if action.kind == "copy":
+                action.dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(action.src, action.dest)
+            ledger[_ledger_key(action.dest, dest_root)] = _sha256(action.dest)
+    finally:  # record what was written even when a copy fails partway
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(dict(sorted(ledger.items())), indent=2) + "\n"
+        ledger_path.write_text(text, encoding="utf-8")

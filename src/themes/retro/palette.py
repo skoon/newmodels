@@ -10,7 +10,10 @@ from collections.abc import Mapping
 from voxelkit.palette import PaletteEntry
 
 _RAMPS: dict[str, tuple[str, ...]] = {
-    "hull": ("#676259", "#6f6960", "#767067", "#7d776e"),
+    # walls: warm light grey with a tan cast (ref_library.jpg wall top #89867d, faces #635144..#806b5c)
+    "hull": ("#6c6459", "#736b60", "#7a7267", "#81796e"),
+    # floor plates: olive grey, a touch darker than the walls (ref_library.jpg #7e817a, ref_scene.jpg #484940)
+    "deck": ("#5e5d55", "#65645b", "#6c6b62", "#737268"),
     "hull_dark": ("#363431", "#3e3b37", "#45413c", "#4c4842"),
     "rust": ("#763f24", "#7e4428", "#85482a", "#8c4e2e"),
     "rust_dark": ("#452618", "#4c2a1b", "#542f1d", "#5b3420"),
@@ -57,6 +60,7 @@ _EMISSIVE: tuple[tuple[str, str, float, str], ...] = (
     ("dome_green", "#9cffb0", 1.2, "#3c5942"),
     ("eye_red", "#ff2a1a", 5.0, "#2a0a08"),
     ("eye_yellow", "#ffe03a", 5.0, "#2e280c"),
+    ("eye_green", "#5cff8a", 5.0, "#0e2a14"),
     ("plasma_orange", "#ff7a1f", 5.0, "#3d220e"),
     ("toxin_green", "#a6ff2e", 2.0, "#2c4210"),
 )
