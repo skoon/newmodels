@@ -23,6 +23,14 @@ _RAMPS: dict[str, tuple[str, ...]] = {
     "suit_yellow": ("#c29825", "#cba029", "#d2a72d", "#d8ae34"),
     "suit_white": ("#b4b1a8", "#bcb9b0", "#c4c1b8", "#cac7be"),
     "hazard_yellow": ("#c99a1e", "#dcae2a"),
+    # Space Corporation Office palette (70s/80s retro-futuristic corporate interior)
+    "corp_cream": ("#dad3c3", "#e0d9ca", "#e6e0d2", "#ece6d9"),
+    "corp_teal": ("#20565e", "#255d66", "#2b646d", "#306b74"),
+    "corp_orange": ("#c65023", "#cd5628", "#d45c2d", "#db6232"),
+    "corp_mustard": ("#c09020", "#c79625", "#ce9c2a", "#d5a22f"),
+    "corp_avocado": ("#4e7839", "#55803f", "#5b8745", "#628e4b"),
+    "corp_walnut": ("#5a3925", "#613f29", "#69452e", "#704b33"),
+    "foliage_green": ("#306132", "#356837", "#3b6f3d", "#407642"),
 }
 
 _FLAT: dict[str, str] = {
@@ -43,6 +51,7 @@ _FLAT: dict[str, str] = {
     "hair_dark": "#231d19",
     "steel": "#8c8f91",
     "steel_dark": "#4c4f52",
+    "corp_chrome": "#bcc2c7",
 }
 
 # (key, hex, emission, off hex)

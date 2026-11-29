@@ -76,6 +76,26 @@ EXPECTED_BASE_IDS: set[str] = {
     "med_station",
     "cryo_pod",
     "hazard_barrier",
+    # Room props & Space-Corp office furniture
+    "workstation_desk",
+    "workstation_engineering",
+    "workstation_compact",
+    "shelf_utility",
+    "shelf_office_wall",
+    "shelf_archive",
+    "sensor_radar_console",
+    "sensor_spectrum_rack",
+    "sensor_holo_pedestal",
+    "office_sofa_curved",
+    "office_chair_pod",
+    "office_chair_swivel",
+    "office_chair_task",
+    "office_table_coffee",
+    "office_table_conference",
+    "office_credenza",
+    "office_lamp_floor",
+    "office_planter_pod",
+    "office_divider_screen",
 }
 
 RETRO_SPECS = RETRO_THEME.all_hd_specs()
@@ -1133,3 +1153,71 @@ def test_tall_props_under_wall_height(prop_id: str) -> None:
 def test_hazard_barrier_is_striped() -> None:
     keys = _merged(_clean("hazard_barrier")).keys_used()
     assert "hazard_black" in keys and any(k.startswith("hazard_yellow") for k in keys)
+
+
+# --- Space-Corp office furniture, shelves, workstations & readout sensors ---
+
+OFFICE_PROP_PLAN: dict[str, tuple[tuple[int, int], str, str | None, str | None, str | None]] = {
+    "workstation_desk": ((2, 1), "floor", None, "light_screen", "crt_green"),
+    "workstation_engineering": ((2, 1), "floor", None, "light_screen", "led_amber"),
+    "workstation_compact": ((1, 1), "wall", None, "light_screen", "crt_green"),
+    "shelf_utility": ((1, 1), "wall", None, None, None),
+    "shelf_office_wall": ((2, 1), "wall", None, None, None),
+    "shelf_archive": ((1, 1), "floor", None, "light_header", "led_cyan"),
+    "sensor_radar_console": ((1, 1), "floor", "readout", "light_scope", "crt_green"),
+    "sensor_spectrum_rack": ((1, 1), "wall", "readout", "light_bars", "led_cyan"),
+    "sensor_holo_pedestal": ((1, 1), "floor", "readout", "light_holo", "dome_cyan"),
+    "office_sofa_curved": ((2, 1), "floor", None, None, None),
+    "office_chair_pod": ((1, 1), "floor", None, None, None),
+    "office_chair_swivel": ((1, 1), "floor", None, None, None),
+    "office_chair_task": ((1, 1), "floor", None, None, None),
+    "office_table_coffee": ((1, 1), "floor", None, None, None),
+    "office_table_conference": ((2, 1), "floor", None, None, None),
+    "office_credenza": ((2, 1), "wall", None, None, None),
+    "office_lamp_floor": ((1, 1), "floor", None, "light_lamp", "dome_amber"),
+    "office_planter_pod": ((1, 1), "floor", None, None, None),
+    "office_divider_screen": ((2, 1), "floor", None, None, None),
+}
+READOUT_PREFIXES = ("rotor_", "sweep_", "bar_", "needle_", "pulse_")
+CORP_FURNITURE_IDS = tuple(k for k in OFFICE_PROP_PLAN if k.startswith("office_"))
+
+
+def test_office_prop_infos() -> None:
+    for prop_id, (footprint, mount, rig, marker, colour) in OFFICE_PROP_PLAN.items():
+        info = ASSETS[prop_id]
+        assert (info.act, info.category, info.footprint_cells, info.mount, info.rig) == (
+            "station", "props", footprint, mount, rig,
+        ), prop_id
+        names = sorted(s.name for s in _specs_for(prop_id))
+        if marker is None:
+            assert info.lights == (), prop_id
+            assert names == [f"{prop_id}_clean", f"{prop_id}_worn"], prop_id
+        else:
+            assert [(lt.marker, lt.color_hex) for lt in info.lights] == [(marker, PALETTE[colour].hex)], prop_id
+            assert names == sorted(f"{prop_id}_{w}_{p}" for w in ("clean", "worn") for p in ("on", "off")), prop_id
+            assert colour in _merged(_clean(prop_id)).keys_used(), prop_id
+
+
+@pytest.mark.parametrize("prop_id", sorted(OFFICE_PROP_PLAN))
+def test_office_props_under_wall_height(prop_id: str) -> None:
+    for spec in _specs_for(prop_id):
+        assert _merged(spec).bounds()[1][2] < 96, spec.name
+
+
+@pytest.mark.parametrize("sensor_id", ("sensor_radar_console", "sensor_spectrum_rack", "sensor_holo_pedestal"))
+def test_readout_terminals_have_animated_subparts(sensor_id: str) -> None:
+    for spec in _specs_for(sensor_id):
+        parts = {p.name: p for p in spec.parts}
+        assert "body" in parts and parts["body"].parent is None, spec.name
+        animated = [p for p in spec.parts if p.name.startswith(READOUT_PREFIXES)]
+        assert len(animated) >= 2, spec.name
+        for part in animated:
+            assert part.parent == "body", (spec.name, part.name)
+            assert len(part.grid) > 0, (spec.name, part.name)
+
+
+@pytest.mark.parametrize("furniture_id", CORP_FURNITURE_IDS)
+def test_space_corp_furniture_uses_shared_palette(furniture_id: str) -> None:
+    used = _merged(_clean(furniture_id)).keys_used()
+    families = {k.split("_")[0] + "_" + k.split("_")[1] for k in used if k.startswith(("corp_", "foliage_"))}
+    assert len(families) >= 2, (furniture_id, sorted(used))

@@ -18,7 +18,7 @@ HUMANOID_PARTS: tuple[str, ...] = (
 
 ACTS = frozenset({"station", "derelict", "planet", "shared"})
 CATEGORIES = frozenset({"tiles", "props", "characters", "enemies", "weapons", "items"})
-RIGS = frozenset({"humanoid", "quadruped", "multileg", "hover", "turret", "mech", "door"})
+RIGS = frozenset({"humanoid", "quadruped", "multileg", "hover", "turret", "mech", "door", "readout"})
 SIDES = frozenset({"+X", "-X", "+Y", "-Y"})
 MOUNTS = frozenset({"floor", "wall"})
 

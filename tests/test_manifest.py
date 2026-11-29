@@ -186,3 +186,7 @@ def test_build_hd_writes_manifest_path(tmp_path: Path) -> None:
 
 def test_asset_info_accepts_multileg_rig() -> None:
     assert AssetInfo("spider", "station", "enemies", rig="multileg").rig == "multileg"
+
+
+def test_asset_info_accepts_readout_rig() -> None:
+    assert AssetInfo("sensor", "station", "props", rig="readout").rig == "readout"

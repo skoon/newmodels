@@ -19,6 +19,14 @@ DEFAULT_STAIN_MAP: Mapping[str, tuple[str, ...]] = {
     "suit_yellow": ("hull_dark", "rust"),
     "suit_white": ("hull", "hull_dark"),
     "steel": ("rust", "steel_dark"),
+    "corp_cream": ("hull", "hull_dark"),
+    "corp_teal": ("hull_dark", "steel_dark"),
+    "corp_orange": ("rust_dark", "hull_dark"),
+    "corp_mustard": ("rust_dark", "hull_dark"),
+    "corp_avocado": ("hull_dark", "rust_dark"),
+    "corp_walnut": ("rust_dark", "hull_dark"),
+    "corp_chrome": ("steel_dark", "rust_dark"),
+    "foliage_green": ("rust_dark",),
 }
 
 
