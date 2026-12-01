@@ -10,7 +10,7 @@ In `newmodels`, every 3D model is defined **purely as data** in Python using coo
 
 The pipeline works in two stages:
 1. **Domain Layer (`src/voxelkit/` and `src/themes/`)**: Pure Python that builds grids, validates skeletons, applies procedural wear, and tests invariants in ~2 seconds with `pytest`.
-2. **Blender Execution Layer (`src/voxelkit/blender_build.py` and `scripts/build_all.py`)**: Headless Blender 5.2 turns the Python data into geometry, assigns Principled BSDF materials, exports `.glb` and `.fbx`, saves `.blend`, and renders an 800×800 orthographic preview PNG.
+2. **Blender Execution Layer (`src/voxelkit/blender_build.py` and `scripts/build_all.py`)**: Headless Blender 5.3 turns the Python data into geometry, assigns Principled BSDF materials, exports `.glb` and `.fbx`, saves `.blend`, and renders an 800×800 orthographic preview PNG.
 
 ---
 
@@ -308,15 +308,15 @@ The parameterized test suite will automatically verify:
 
 ## Step 8: Build and Render with Blender
 
-Run headless Blender 5.2 to export meshes and render previews:
+Run headless Blender 5.3 to export meshes and render previews:
 
 ```powershell
 # Build all models in the theme:
-& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" `
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" `
   --background --python-exit-code 1 --python scripts/build_all.py -- --theme <theme_id>
 
 # Or build only specific models matching a prefix:
-& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" `
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" `
   --background --python-exit-code 1 --python scripts/build_all.py -- --theme <theme_id> sheriff revolver
 ```
 
@@ -339,3 +339,61 @@ When prompted to create a theme and models from scratch, an AI agent should foll
 5. **Register**: Add the modules to `src/themes/<theme_id>/models/registry.py`.
 6. **Fast Verification**: Run `uv run pytest tests/test_themes.py -k <theme_id>`. Fix any coordinate errors or unmapped palette keys.
 7. **Render & Export**: Run `scripts/build_all.py -- --theme <theme_id>` with Blender to generate assets and preview PNGs.
+
+---
+
+## Retro Theme (HD pipeline, iso crawler)
+
+The `retro` theme is the station tileset and cast for the isometric crawler. It builds with the HD pipeline (`hd_variants`), not `build_all.py`. The models live under `src/themes/retro/models/<category>/`.
+
+### Commands
+
+```powershell
+# Build every retro model (or pass prefixes after the theme to build a subset):
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" `
+  --background --python-exit-code 1 --python scripts/build_hd.py -- --theme retro
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" `
+  --background --python-exit-code 1 --python scripts/build_hd.py -- --theme retro wall_ door_
+
+# Fast checks (no Blender):
+uv run pytest tests/test_retro_theme.py -q
+
+# Contact sheet of the previews next to the reference images:
+uv run python scripts/contact_sheet.py --theme retro
+
+# GLB structure check, plus a headless Unity import of every FBX:
+uv run python scripts/check_imports.py --hd --theme retro --unity "D:/source/Unity/6000.6.6f1/Editor/Unity.exe"
+
+# Copy into the Unity project (always dry-run first):
+uv run python scripts/sync_to_unity.py --theme retro --dest D:/source/isomodels/Assets/Art/Voxel --dry-run
+```
+
+Outputs go to `out/hd/retro/<category>/<id>.{fbx,glb,blend,manifest.json}`, with previews in `out/hd/retro/previews/`.
+
+### Conventions
+
+* **Scale**: one level cell is 64 voxels (cell centre at x, y = 0; edges at ±32). Walls are 96 voxels tall. Floors sit at z −4..−1, and props stand on z ≥ 0. −Y is the front (the camera side).
+* **Variants**: every model has `clean` (newer, less-used areas; only the two middle shades of each ramp) and `worn` (stains, chips, dead lights). Powered models also get `_on`/`_off`. Characters, enemies, weapons and items use `CHARACTER_WEAR`, so their lights never die.
+* **Tiles**: walls connect on ±X/±Y through a 32-voxel core (y −16..15). The pieces are `wall_post`, `wall_end`, `wall_straight`, `wall_corner`, `wall_t` and `wall_cross`. Panel seams sit on a global 16-voxel grid so they line up across joins. Put a floor tile under every wall cell.
+* **Wall-mounted props** (`mount="wall"`) have their back flush at y = 31; the level builder shifts them 16 voxels toward the wall.
+* **Rigs**: humanoids share the 11-part skeleton in `templates/hd_body.py` (`build_body`, `Outfit`, `humanoid_variants`). Other rigs are `multileg` (spider_drone), `turret` and `door`. Child pivots must sit inside their parent part.
+* **Pipe straights running along Y** are the X straight rotated (x, y) → (y, −x−1), which is the rotation that meets `pipe_run_corner`.
+
+### Manifest
+
+Each exported variant has a `<id>.manifest.json` that Unity reads. Its fields:
+
+* `id`, `base_id`, `variant`, `theme`, `act`, `category`
+* `rig`, `footprint_cells`, `connects`, `mount`
+* `forward_axis` (−Y), `up_axis` (Z), `voxel_size_m`
+* `bounds_m`
+* `parts`: name, parent and pivot
+* `markers`: hands, muzzles, light anchors
+* `lights`: marker, colour, intensity, range
+* `emissive_keys`, `files` (the FBX and GLB names)
+
+Positions are in metres relative to the exported origin, which is the single part's pivot, or 0 for multi-part models.
+
+### Unity sync
+
+`sync_to_unity.py` copies each FBX and manifest to `<dest>/<act>/<category>/` and records what it wrote in `<dest>/.voxel_sync.json`. If a destination file was not written by sync, or was edited after sync wrote it, the run stops and lists every such file. It never overwrites them.

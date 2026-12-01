@@ -19,7 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from themes import get_theme, list_themes  # noqa: E402
 from voxelkit.blender_build import build_and_export  # noqa: E402
 from voxelkit.config import HD_OUT_DIR, HD_PREVIEW_RESOLUTION_PX  # noqa: E402
+from voxelkit.manifest import manifest_path, write_manifest  # noqa: E402
 from voxelkit.mesher import build_mesh  # noqa: E402
+from voxelkit.palette_export import PALETTE_FILE, write_palette_json  # noqa: E402
 from voxelkit.model import ModelSpec  # noqa: E402
 from voxelkit.palette import validate_palette  # noqa: E402
 
@@ -85,10 +87,14 @@ def _build_theme(theme_name: str, resolution: int, prefixes: list[str]) -> None:
     out_dir = HD_OUT_DIR if theme_name == "cyberpunk" else HD_OUT_DIR / theme_name
     preset = replace(theme.render_preset, resolution_px=resolution)
     specs = _select(all_specs, prefixes)
+    if theme.manifest_provider is not None:
+        write_palette_json(out_dir / PALETTE_FILE, theme.palette)
 
     for spec in specs:
         voxels, naive_faces, built_faces = _mesh_stats(spec)
         build_and_export(spec, out_dir, palette=theme.palette, preset=preset)
+        if theme.manifest_provider is not None:
+            write_manifest(manifest_path(out_dir, spec), theme.manifest_provider(spec))
         reduction = (1.0 - built_faces / naive_faces) * 100.0 if naive_faces else 0.0
         mode = f"greedy -{reduction:.1f}%" if spec.greedy_mesh else "naive"
         print(
