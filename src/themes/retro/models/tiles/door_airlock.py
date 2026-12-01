@@ -69,12 +69,16 @@ def _leaf() -> VoxelGrid:
     return leaf
 
 
-def build() -> list[ModelSpec]:
+def build_parts() -> dict[str, VoxelGrid]:
     frame = doorway_frame(_in_opening, "led_amber")
     _surround(frame)
+    return {"frame": frame, "leaf": _leaf()}
+
+
+def build() -> list[ModelSpec]:
     return retro_variants(
         INFO,
-        {"frame": frame, "leaf": _leaf()},
+        build_parts(),
         power_variants=True,
         pivots={"leaf": (0.0, 0.0, 0.0)},
         parents={"leaf": "frame"},

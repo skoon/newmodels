@@ -77,7 +77,7 @@ def _leaf(left: bool) -> VoxelGrid:
     return leaf
 
 
-def _parts(led_key: str) -> dict[str, VoxelGrid]:
+def build_parts(led_key: str) -> dict[str, VoxelGrid]:
     frame = doorway_frame(box_opening, led_key)
     _hazard_jambs(frame)
     return {"frame": frame, "leaf_l": _leaf(True), "leaf_r": _leaf(False)}
@@ -86,7 +86,7 @@ def _parts(led_key: str) -> dict[str, VoxelGrid]:
 def _variants(info: AssetInfo, led_key: str) -> list[ModelSpec]:
     return retro_variants(
         info,
-        _parts(led_key),
+        build_parts(led_key),
         power_variants=True,
         pivots={"leaf_l": (-10.0, 0.0, 0.0), "leaf_r": (10.0, 0.0, 0.0)},
         parents={"leaf_l": "frame", "leaf_r": "frame"},

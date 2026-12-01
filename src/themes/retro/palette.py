@@ -31,6 +31,13 @@ _RAMPS: dict[str, tuple[str, ...]] = {
     "corp_avocado": ("#4e7839", "#55803f", "#5b8745", "#628e4b"),
     "corp_walnut": ("#5a3925", "#613f29", "#69452e", "#704b33"),
     "foliage_green": ("#306132", "#356837", "#3b6f3d", "#407642"),
+    # Derelict act: rust-brown hull and decking (derelict_ship.jpg), overgrowth and the alien infestation
+    "dhull": ("#5e4434", "#654938", "#6c4e3c", "#735340"),
+    "ddeck": ("#56331f", "#5d3822", "#643d26", "#6b4229"),
+    "growth": ("#3b5b2c", "#416231", "#476936", "#4d703b"),
+    "alien_green": ("#2f6b4a", "#357352", "#3b7a58", "#418160"),
+    "alien_bone": ("#8a6a3c", "#917040", "#987644", "#9f7c48"),
+    "hazard_faded": ("#9a7a2a", "#a98a35"),
 }
 
 _FLAT: dict[str, str] = {
@@ -52,6 +59,7 @@ _FLAT: dict[str, str] = {
     "steel": "#8c8f91",
     "steel_dark": "#4c4f52",
     "corp_chrome": "#bcc2c7",
+    "alien_dark": "#1a2420",
 }
 
 # (key, hex, emission, off hex)
@@ -72,6 +80,10 @@ _EMISSIVE: tuple[tuple[str, str, float, str], ...] = (
     ("eye_green", "#5cff8a", 5.0, "#0e2a14"),
     ("plasma_orange", "#ff7a1f", 5.0, "#3d220e"),
     ("toxin_green", "#a6ff2e", 2.0, "#2c4210"),
+    ("sac_yellow", "#e8d84a", 3.0, "#3a350f"),
+    ("eye_white", "#f2f6ff", 5.0, "#2a2c33"),
+    ("spark_white", "#f4f8ff", 6.0, "#2e3033"),
+    ("mite_glow", "#b6ff5a", 3.0, "#283a12"),
 )
 
 

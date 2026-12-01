@@ -1,5 +1,7 @@
 """Tests for the Voxel Retro-Futuristic theme packet and its models."""
 
+import re
+
 import pytest
 
 from themes import get_theme, list_themes
@@ -46,6 +48,8 @@ EXPECTED_BASE_IDS: set[str] = {
     "spider_drone",
     "security_bot",
     "wall_turret",
+    "mini_drone",
+    "robot_vacuum",
     "rivet_pistol",
     "plasma_rifle",
     "arc_thrower",
@@ -96,6 +100,43 @@ EXPECTED_BASE_IDS: set[str] = {
     "office_lamp_floor",
     "office_planter_pod",
     "office_divider_screen",
+    # M3a: derelict act
+    "derelict_wall_straight",
+    "wall_breached",
+    "floor_grate_holed",
+    "overgrown_console",
+    "brood_mother",
+    "rust_walker",
+    "cube_sentinel",
+    "spark_mites",
+    "brood_small",
+    "brood_medium",
+    "derelict_floor_plate",
+    "derelict_floor_grate",
+    "derelict_wall_post",
+    "derelict_wall_end",
+    "derelict_wall_corner",
+    "derelict_wall_t",
+    "derelict_wall_cross",
+    "derelict_door_blast",
+    "derelict_door_airlock",
+    "derelict_stairs",
+    "derelict_pillar",
+    "wall_cables_torn",
+    "wall_sparking",
+    "broken_terminal",
+    "sparking_cable_wall",
+    "collapsed_bulkhead",
+    "torn_grate",
+    "debris_pile",
+    "bot_carcass",
+    "junction_box_sparking",
+    "growth_floor",
+    "growth_mass",
+    "cockpit_console",
+    "survivor_worker",
+    "survivor_scientist",
+    "survivor_pilot",
 }
 
 RETRO_SPECS = RETRO_THEME.all_hd_specs()
@@ -237,10 +278,10 @@ def _specs_where(predicate) -> list[ModelSpec]:  # type: ignore[no-untyped-def]
 
 
 FLOOR_SPECS = _specs_where(
-    lambda s: s.category == "tiles" and info_for(s.name).id.startswith("floor_")
+    lambda s: s.category == "tiles" and info_for(s.name).id.removeprefix("derelict_").startswith("floor_")
 )
 WALL_SPECS = _specs_where(
-    lambda s: s.category == "tiles" and info_for(s.name).id.startswith("wall_")
+    lambda s: s.category == "tiles" and info_for(s.name).id.removeprefix("derelict_").startswith("wall_")
 )
 PROP_SPECS = _specs_where(lambda s: s.category == "props")
 
@@ -728,14 +769,37 @@ def test_parts_do_not_overlap(spec: ModelSpec) -> None:
 
 # --- Task 9: station enemies -----------------------------------------------------------
 
-ENEMY_IDS = ("spider_drone", "security_bot", "wall_turret")
+DERELICT_ENEMY_IDS = ("cube_sentinel", "spark_mites", "brood_small", "brood_medium")
+ENEMY_IDS = (
+    "spider_drone",
+    "security_bot",
+    "wall_turret",
+    "mini_drone",
+    "robot_vacuum",
+    "rust_walker",
+    "cube_sentinel",
+    "spark_mites",
+    "brood_small",
+    "brood_medium",
+)
 
 
 def test_enemy_infos() -> None:
-    rigs = {"spider_drone": "multileg", "security_bot": "humanoid", "wall_turret": "turret"}
+    rigs = {
+        "spider_drone": "multileg",
+        "security_bot": "humanoid",
+        "wall_turret": "turret",
+        "mini_drone": "drone",
+        "robot_vacuum": "wheeled",
+        "cube_sentinel": "drone",
+        "spark_mites": "swarm",
+        "brood_small": "alien",
+        "brood_medium": "alien",
+    }
     for enemy_id, rig in rigs.items():
         info = ASSETS[enemy_id]
-        assert (info.act, info.category, info.rig) == ("station", "enemies", rig)
+        act = "derelict" if enemy_id in DERELICT_ENEMY_IDS else "station"
+        assert (info.act, info.category, info.rig) == (act, "enemies", rig)
         assert info.footprint_cells == (1, 1)
     assert ASSETS["wall_turret"].mount == "wall"
 
@@ -1221,3 +1285,872 @@ def test_space_corp_furniture_uses_shared_palette(furniture_id: str) -> None:
     used = _merged(_clean(furniture_id)).keys_used()
     families = {k.split("_")[0] + "_" + k.split("_")[1] for k in used if k.startswith(("corp_", "foliage_"))}
     assert len(families) >= 2, (furniture_id, sorted(used))
+
+
+# --- M2d Task 2: the small enemies ---
+
+SMALL_ENEMY_PARTS = {
+    "mini_drone": ("drone", {"body", "eye", "thruster_l", "thruster_r"}),
+    "robot_vacuum": ("wheeled", {"body", "brush", "bumper", "light"}),
+}
+
+
+def _bounds_volume(spec: ModelSpec) -> int:
+    lo, hi = _merged(spec).bounds()
+    return (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1)
+
+
+def test_small_enemy_info() -> None:
+    for enemy_id, (rig, _) in SMALL_ENEMY_PARTS.items():
+        info = ASSETS[enemy_id]
+        assert (info.act, info.category, info.rig, info.footprint_cells) == ("station", "enemies", rig, (1, 1))
+
+
+def test_small_enemy_parts() -> None:
+    for enemy_id, (_, parts) in SMALL_ENEMY_PARTS.items():
+        for spec in _specs_for(enemy_id):
+            assert {p.name for p in spec.parts} == parts, spec.name
+            assert {p.name: p.parent for p in spec.parts}["body"] is None
+
+
+def test_mini_drone_has_muzzle() -> None:
+    spec = _clean("mini_drone")
+    markers = {m.name: m for m in spec.markers}
+    assert markers["muzzle"].parent == "body"
+    body_lo, _ = {p.name: p for p in spec.parts}["body"].grid.bounds()
+    assert markers["muzzle"].position[2] <= body_lo[2] + 2, "the emitter is underneath"
+
+
+def test_mini_drone_smaller_than_spider() -> None:
+    assert _bounds_volume(_clean("mini_drone")) <= 0.6 * _bounds_volume(_clean("spider_drone"))
+    assert _merged(_clean("mini_drone")).bounds()[0][2] == 0, "modelled with its underside at z = 0"
+
+
+def test_robot_vacuum_is_low() -> None:
+    lo, hi = _merged(_clean("robot_vacuum")).bounds()
+    assert lo[2] == 0 and hi[2] <= 21
+
+
+# --- M3a Task 1: derelict palette, re-colour, wear and the first look targets -----------
+
+DERELICT_TILE_IDS = [
+    "derelict_wall_straight",
+    "derelict_floor_plate",
+    "derelict_floor_grate",
+    "derelict_wall_post",
+    "derelict_wall_end",
+    "derelict_wall_corner",
+    "derelict_wall_t",
+    "derelict_wall_cross",
+    "derelict_door_blast",
+    "derelict_door_airlock",
+    "derelict_stairs",
+    "derelict_pillar",
+]
+DERELICT_IDS = [
+    *DERELICT_TILE_IDS,
+    "wall_breached",
+    "wall_cables_torn",
+    "wall_sparking",
+    "floor_grate_holed",
+    "overgrown_console",
+    "rust_walker",
+    "survivor_worker",
+    "survivor_scientist",
+    "survivor_pilot",
+    *DERELICT_ENEMY_IDS,
+]
+
+
+def _lum(key: str) -> float:
+    r, g, b = _rgb(PALETTE[key].hex)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _mean_lum(base: str) -> float:
+    shades = SHADE_RAMPS[base]
+    return sum(_lum(s) for s in shades) / len(shades)
+
+
+def test_derelict_ramps_rules() -> None:
+    assert _mean_lum("dhull") < _mean_lum("hull")
+    assert _mean_lum("ddeck") < _mean_lum("deck")
+    for base in ("dhull", "ddeck"):
+        for shade in SHADE_RAMPS[base]:
+            r, g, b = _rgb(PALETTE[shade].hex)
+            assert r > g > b and r - b >= 24, f"{shade} should read as warm rusted brown (derelict_ship.jpg)"
+    for base in ("growth", "alien_green"):
+        for shade in SHADE_RAMPS[base]:
+            r, g, b = _rgb(PALETTE[shade].hex)
+            assert g > r and g > b, shade
+    for shade in SHADE_RAMPS["alien_bone"]:
+        r, g, b = _rgb(PALETTE[shade].hex)
+        assert r >= g >= b, shade
+    assert len(SHADE_RAMPS["hazard_faded"]) == 2
+    assert "alien_dark" in PALETTE and "alien_dark" not in SHADE_RAMPS
+    for key in ("sac_yellow", "eye_white", "spark_white", "mite_glow"):
+        assert PALETTE[key].emission > 0, key
+        assert PALETTE[key].off_key == f"{key}_off", key
+        assert PALETTE[f"{key}_off"].emission == 0, key
+
+
+def test_recolour_keeps_every_position() -> None:
+    from themes.retro.derelict import DERELICT_RECOLOUR, recolour
+
+    grid = VoxelGrid()
+    grid.set((0, 0, 0), "hull")
+    grid.set((1, 0, 0), "deck")
+    grid.set((2, 0, 0), "hazard_yellow")
+    grid.set((3, 0, 0), "rust")
+    grid.set((4, 0, 0), "grate")
+    out = recolour(grid, DERELICT_RECOLOUR)
+    assert out is not grid
+    assert dict(out.items()) == {
+        (0, 0, 0): "dhull",
+        (1, 0, 0): "ddeck",
+        (2, 0, 0): "hazard_faded",
+        (3, 0, 0): "rust",
+        (4, 0, 0): "rust_dark",
+    }
+    assert grid.get((0, 0, 0)) == "hull", "the input grid is left untouched"
+
+
+def test_recolour_unknown_keys_kept() -> None:
+    from themes.retro.derelict import recolour
+
+    grid = VoxelGrid()
+    grid.set((0, 0, 0), "steel")
+    assert dict(recolour(grid, {"hull": "dhull"}).items()) == {(0, 0, 0): "steel"}
+    assert dict(recolour(grid, {}).items()) == {(0, 0, 0): "steel"}
+
+
+def test_derelict_wear_heavier_than_retro() -> None:
+    from themes.retro.derelict import derelict_wear_rules
+    from themes.retro.wear import retro_wear_rules
+
+    rules, base = derelict_wear_rules(), retro_wear_rules()
+    assert (rules.stain_count, rules.chip_chance, rules.dead_chance) == (56, 0.035, 0.3)
+    assert rules.stain_count > base.stain_count
+    assert rules.chip_chance > base.chip_chance
+    assert rules.dead_chance > base.dead_chance
+    assert {"dhull", "ddeck", "grate", "crate_wood", "growth"} <= set(rules.stain_map)
+    for stains in rules.stain_map.values():
+        assert set(stains) <= set(PALETTE)
+
+
+def test_derelict_variants_use_derelict_rules_unless_given() -> None:
+    from themes.retro.derelict import derelict_variants
+    from themes.retro.wear import retro_wear_rules
+    from voxelkit.manifest import AssetInfo
+
+    info = AssetInfo("probe", "derelict", "props")
+    grid = VoxelGrid()
+    grid.fill_box((0, 0, 0), (15, 15, 15), "hull")
+    heavy = derelict_variants(info, grid, power_variants=False)
+    light = derelict_variants(info, grid, power_variants=False, rules=retro_wear_rules())
+    assert [s.name for s in heavy] == ["probe_clean", "probe_worn"]
+    assert dict(heavy[1].parts[0].grid.items()) != dict(light[1].parts[0].grid.items())
+
+
+def test_derelict_assets_are_derelict() -> None:
+    for base_id in DERELICT_IDS:
+        assert ASSETS[base_id].act == "derelict", base_id
+        assert _specs_for(base_id), base_id
+
+
+def test_derelict_wall_straight_is_recoloured_wall_straight() -> None:
+    from themes.retro.models.tiles import derelict_wall_straight, wall_straight
+
+    clean = derelict_wall_straight.build_clean()
+    ref = wall_straight.build_clean()
+    assert {p for p, _ in clean.items()} == {p for p, _ in ref.items()}
+    used = clean.keys_used()
+    assert "dhull" in used and not used & {"hull", "deck", "hazard_yellow"}
+    assert ASSETS["derelict_wall_straight"].connects == ("+X", "-X")
+
+
+def test_wall_breached_has_see_through_hole() -> None:
+    grid = _merged(_clean("wall_breached"))
+    assert ASSETS["wall_breached"].connects == ("+X", "-X")
+    open_columns = [
+        (x, z)
+        for x in range(-14, 15)
+        for z in range(24, 73)
+        if all((x, y, z) not in grid for y in range(-CORE, CORE))
+    ]
+    assert len(open_columns) >= 300
+    # ragged, not a clean rectangle
+    assert len(open_columns) < 29 * 49
+    assert {x for x, _ in open_columns} >= set(range(-8, 9))
+    for side in ("+X", "-X"):
+        missing = [
+            (a, z)
+            for a in range(-CORE + 1, CORE - 1)
+            for z in range(0, 96)
+            if _edge_column(side, a, z) not in grid
+        ]
+        assert not missing, (side, missing[:5])
+
+
+def _clusters(points: set[tuple[int, int]], reach: int) -> int:
+    remaining, count = set(points), 0
+    while remaining:
+        count += 1
+        stack = [remaining.pop()]
+        while stack:
+            x, y = stack.pop()
+            near = {p for p in remaining if abs(p[0] - x) <= reach and abs(p[1] - y) <= reach}
+            remaining -= near
+            stack.extend(near)
+    return count
+
+
+def test_floor_grate_holed_has_holes_to_subfloor() -> None:
+    grid = _merged(_clean("floor_grate_holed"))
+    plain = _merged(_clean("floor_grate"))
+    inner = [(x, y) for x in range(-27, 27) for y in range(-27, 27)]
+    opened = {
+        (x, y)
+        for x, y in inner
+        if (x, y, -1) in plain and all((x, y, z) not in grid for z in (-1, -2, -3))
+    }
+    assert len(opened) >= 40
+    assert all(grid.get((x, y, -4)) == "subfloor" for x, y in opened)
+    assert 2 <= _clusters(opened, 4) <= 3
+    assert _merged(_clean("floor_grate_holed")).bounds()[1][2] == -1
+
+
+def test_overgrown_console_growth_cover() -> None:
+    grid = _merged(_clean("overgrown_console"))
+    tops: dict[tuple[int, int], tuple[int, str]] = {}
+    for (x, y, z), key in grid.items():
+        if (x, y) not in tops or z > tops[(x, y)][0]:
+            tops[(x, y)] = (z, key)
+    body = [key for z, key in tops.values() if z > 3]
+    growth = [key for key in body if key.startswith("growth")]
+    assert len(growth) / len(body) >= 0.3
+    assert any(z <= 1 and key.startswith("growth") for (_, _, z), key in grid.items()), "spills onto the floor"
+
+
+def test_overgrown_console_lights_and_power() -> None:
+    info = ASSETS["overgrown_console"]
+    assert [lt.marker for lt in info.lights] == ["light_screen"]
+    names = sorted(s.name for s in _specs_for("overgrown_console"))
+    assert names == sorted(f"overgrown_console_{w}_{p}" for w in ("clean", "worn") for p in ("on", "off"))
+
+
+# --- M3a Task 2: the alien template and the Brood Mother ---
+
+ALIEN_HEIGHTS = (28, 64, 112)
+ALIEN_PARENTS: dict[str, str | None] = {
+    "pelvis": None,
+    "torso": "pelvis",
+    "head": "torso",
+    "sac": "head",
+    "arm_r": "torso",
+    "arm_l": "torso",
+    "forearm_r": "arm_r",
+    "forearm_l": "arm_l",
+    "scythe_r": "torso",
+    "scythe_l": "torso",
+    "leg_r": "pelvis",
+    "leg_l": "pelvis",
+    "shin_r": "leg_r",
+    "shin_l": "leg_l",
+    "foot_r": "shin_r",
+    "foot_l": "shin_l",
+}
+_NEIGHBOURS = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+
+def _alien(height: int) -> dict[str, VoxelGrid]:
+    from themes.retro.templates.alien_body import build_alien
+
+    return build_alien(height, scythe_length=round(height * 0.2))
+
+
+def _blobs(voxels: set[tuple[int, int, int]]) -> int:
+    seen: set[tuple[int, int, int]] = set()
+    count = 0
+    for start in voxels:
+        if start in seen:
+            continue
+        count += 1
+        stack = [start]
+        while stack:
+            x, y, z = stack.pop()
+            if (x, y, z) in seen or (x, y, z) not in voxels:
+                continue
+            seen.add((x, y, z))
+            stack += [(x + dx, y + dy, z + dz) for dx, dy, dz in _NEIGHBOURS]
+    return count
+
+
+def test_alien_rig_parts() -> None:
+    from themes.retro.templates.alien_body import ALIEN_PARTS, alien_skeleton
+    from voxelkit.manifest import RIGS
+
+    assert "alien" in RIGS
+    assert set(ALIEN_PARTS) == set(ALIEN_PARENTS) and len(ALIEN_PARTS) == len(ALIEN_PARENTS)
+    for height in ALIEN_HEIGHTS:
+        skeleton = alien_skeleton(height)
+        assert {name: parent for name, (_, parent) in skeleton.items()} == ALIEN_PARENTS
+        assert set(_alien(height)) == set(ALIEN_PARTS)
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_heights(height: int) -> None:
+    grid = merge_grids(list(_alien(height).values()))
+    lo, hi = grid.bounds()
+    assert lo[2] == 0
+    assert abs(hi[2] - lo[2] + 1 - height) <= 2
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_parts_are_solid_and_disjoint(height: int) -> None:
+    parts = _alien(height)
+    assert all(len(grid) > 0 for grid in parts.values()), [n for n, g in parts.items() if not len(g)]
+    assert len(merge_grids(list(parts.values()))) == sum(len(g) for g in parts.values())
+
+
+@pytest.mark.parametrize("height", (0, 27, 63, 100, 113, 128))
+def test_alien_rejects_other_heights(height: int) -> None:
+    from themes.retro.templates.alien_body import alien_skeleton, build_alien
+
+    with pytest.raises(ValueError, match="height"):
+        alien_skeleton(height)
+    with pytest.raises(ValueError, match="height"):
+        build_alien(height, scythe_length=10)
+
+
+def test_alien_rejects_non_positive_scythe() -> None:
+    from themes.retro.templates.alien_body import build_alien
+
+    with pytest.raises(ValueError, match="scythe"):
+        build_alien(64, scythe_length=0)
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_legs_bend_backward(height: int) -> None:
+    """+Y is back: the ankle sits behind the knee, so the legs bend the wrong way for a human."""
+    from themes.retro.templates.alien_body import alien_skeleton
+
+    skeleton = alien_skeleton(height)
+    for side in ("r", "l"):
+        assert skeleton[f"foot_{side}"][0][1] > skeleton[f"shin_{side}"][0][1]
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_mirrors(height: int) -> None:
+    from themes.retro.templates.alien_body import alien_skeleton
+
+    skeleton, parts = alien_skeleton(height), _alien(height)
+    for name in parts:
+        if not name.endswith("_r"):
+            continue
+        (x, y, z), _ = skeleton[name]
+        assert skeleton[name[:-2] + "_l"][0] == (-x, y, z), name
+        right = {(-1 - px, py, pz): key for (px, py, pz), key in parts[name].items()}
+        assert right == dict(parts[name[:-2] + "_l"].items()), name
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_centre_parts_are_symmetric(height: int) -> None:
+    parts = _alien(height)
+    for name in ("pelvis", "torso", "head", "sac"):
+        voxels = dict(parts[name].items())
+        assert {(-1 - x, y, z): key for (x, y, z), key in voxels.items()} == voxels, name
+
+
+@pytest.mark.parametrize("height", ALIEN_HEIGHTS)
+def test_alien_signature_keys(height: int) -> None:
+    parts = _alien(height)
+    assert "sac_yellow" in parts["sac"].keys_used()
+    assert "eye_white" in parts["head"].keys_used()
+    assert {"alien_bone", "alien_green", "growth"} <= parts["torso"].keys_used()
+    assert "alien_bone" in parts["pelvis"].keys_used()
+    assert "alien_bone" in parts["shin_r"].keys_used()
+    assert "alien_bone" in parts["scythe_r"].keys_used()
+    assert "alien_bone" in parts["foot_r"].keys_used(), "claws"
+
+
+def test_alien_has_four_cheek_sacs() -> None:
+    voxels = {pos for pos, _ in _alien(112)["sac"].items()}
+    assert _blobs({p for p in voxels if p[0] < 0}) == 1, "the two sacs on one cheek cluster together"
+    assert _blobs({p for p in voxels if p[0] >= 0}) == 1
+    assert sum(1 for x, _, _ in voxels if x < 0) == sum(1 for x, _, _ in voxels if x >= 0)
+    # four sacs: each cheek has an upper-front and a lower-back lobe at different heights
+    for side in (lambda x: x < 0, lambda x: x >= 0):
+        zs = sorted({z for x, _, z in voxels if side(x)})
+        assert zs[-1] - zs[0] >= 6
+
+
+def test_alien_scythe_length_scales_the_blade() -> None:
+    from themes.retro.templates.alien_body import build_alien
+
+    short = build_alien(112, scythe_length=14)["scythe_r"].bounds()
+    long = build_alien(112, scythe_length=28)["scythe_r"].bounds()
+    assert (long[1][2] - long[0][2]) > (short[1][2] - short[0][2]) + 8
+
+
+def test_alien_head_faces_front() -> None:
+    from themes.retro.templates.alien_body import alien_skeleton
+
+    head = _alien(112)["head"]
+    eyes = [pos for pos, key in head.items() if key == "eye_white"]
+    lo, hi = head.bounds()
+    pivot_y = alien_skeleton(112)["head"][0][1]
+    assert max(y for _, y, _ in eyes) < pivot_y, "the eyes are in front of the neck"
+    assert hi[1] - pivot_y > pivot_y - lo[1], "the crest sweeps back past the face"
+
+
+def test_brood_mother_info() -> None:
+    info = ASSETS["brood_mother"]
+    assert (info.act, info.category, info.rig, info.footprint_cells) == ("derelict", "enemies", "alien", (2, 2))
+    assert [(lt.marker, lt.color_hex, lt.intensity, lt.range_m) for lt in info.lights] == [
+        ("light_sacs", PALETTE["sac_yellow"].hex, 1.5, 2.5)
+    ]
+    assert sorted(s.name for s in _specs_for("brood_mother")) == ["brood_mother_clean", "brood_mother_worn"]
+
+
+def test_brood_mother_signature() -> None:
+    from themes.retro.templates.alien_body import ALIEN_PARTS
+
+    for spec in _specs_for("brood_mother"):
+        parts = {p.name: p for p in spec.parts}
+        assert set(parts) == set(ALIEN_PARTS)
+        assert {name: p.parent for name, p in parts.items()} == ALIEN_PARENTS
+        assert "sac_yellow" in parts["sac"].grid.keys_used()
+        assert "eye_white" in parts["head"].grid.keys_used()
+        assert any(k.startswith("alien_bone") for k in parts["torso"].grid.keys_used())
+        markers = {m.name: m.parent for m in spec.markers}
+        assert markers["muzzle"] == "head"
+        assert markers["light_sacs"] == "sac"
+        lo, hi = _merged(spec).bounds()
+        assert lo[2] == 0 and abs(hi[2] + 1 - 112) <= 2
+        assert lo[0] >= -64 and hi[0] <= 63 and lo[1] >= -64 and hi[1] <= 63, "inside the 2x2 footprint"
+
+
+def test_brood_mother_muzzle_is_at_the_front_of_the_mouth() -> None:
+    spec = _clean("brood_mother")
+    muzzle = next(m for m in spec.markers if m.name == "muzzle")
+    head = {p.name: p for p in spec.parts}["head"].grid
+    assert muzzle.position[1] <= head.bounds()[0][1] + 1
+    assert abs(muzzle.position[0]) < 1
+
+
+def test_brood_mother_sacs_and_eyes_never_burn_out() -> None:
+    for spec in _specs_for("brood_mother"):
+        assert not any(k.endswith("_off") for k in _merged(spec).keys_used()), spec.name
+
+
+# --- M3a Task 3: the rust walker ---------------------------------------------------------
+
+RUST_KEYS = {"rust", "rust_dark"}
+
+
+def test_rust_walker_info() -> None:
+    info = ASSETS["rust_walker"]
+    assert (info.act, info.category, info.rig, info.footprint_cells) == ("derelict", "enemies", "humanoid", (1, 1))
+    assert sorted(s.name for s in _specs_for("rust_walker")) == ["rust_walker_clean", "rust_walker_worn"]
+
+
+def test_rust_walker_height() -> None:
+    from voxelkit.manifest import HUMANOID_PARTS
+
+    for spec in _specs_for("rust_walker"):
+        assert {p.name for p in spec.parts} == set(HUMANOID_PARTS)
+        lo, hi = _merged(spec).bounds()
+        assert lo[2] == 0 and 78 <= hi[2] + 1 <= 82, spec.name
+        assert lo[0] >= -HALF and hi[0] < HALF and lo[1] >= -HALF and hi[1] < HALF, "inside its 1x1 cell"
+
+
+def test_rust_walker_is_mostly_rust() -> None:
+    for spec in _specs_for("rust_walker"):
+        bases = [re.sub(r"_\d+$", "", key) for _, key in _merged(spec).items()]
+        assert sum(1 for b in bases if b in RUST_KEYS) / len(bases) > 0.5, spec.name
+        assert "dhull" in bases, "armour plates"
+
+
+def test_rust_walker_eyes_yellow() -> None:
+    for spec in _specs_for("rust_walker"):
+        head = {p.name: p for p in spec.parts}["head"].grid
+        eyes = [pos for pos, key in head.items() if key.startswith("eye_yellow")]
+        assert eyes and all(y < 0 for _, y, _ in eyes), "yellow eyes on the front face"
+
+
+def test_rust_walker_has_heavy_forearms() -> None:
+    parts = {p.name: p for p in _clean("rust_walker").parts}
+    assert len(parts["forearm_r"].grid) > len(parts["arm_r"].grid)
+    assert parts["forearm_r"].parent == "arm_r" and parts["arm_r"].parent == "torso"
+
+
+# --- M3a Task 5: the rest of the derelict tile set ----------------------------------------
+
+
+def _parts_positions(spec: ModelSpec) -> dict[str, set[tuple[int, int, int]]]:
+    return {part.name: {p for p, _ in part.grid.items()} for part in spec.parts}
+
+
+@pytest.mark.parametrize("base_id", DERELICT_TILE_IDS)
+def test_derelict_tiles_match_station_shapes(base_id: str) -> None:
+    station_id = base_id.removeprefix("derelict_")
+    derelict, station = _specs_for(base_id), {s.name: s for s in _specs_for(station_id)}
+    assert derelict, base_id
+    assert ASSETS[base_id].connects == ASSETS[station_id].connects
+    assert ASSETS[base_id].rig == ASSETS[station_id].rig
+    for spec in derelict:
+        if "_worn" in spec.name:
+            continue  # wear chips voxels; the clean pieces carry the shape
+        ref = station[spec.name.replace(base_id, station_id, 1)]
+        got, want = _parts_positions(spec), _parts_positions(ref)
+        if len(ref.parts) > 1:  # single parts are named after their variant
+            assert [p.name for p in spec.parts] == [p.name for p in ref.parts], spec.name
+        assert [p.pivot for p in spec.parts] == [p.pivot for p in ref.parts], spec.name
+        assert {m.name for m in spec.markers} == {m.name for m in ref.markers}, spec.name
+        assert list(got.values()) == list(want.values()), spec.name
+        used = _merged(spec).keys_used()
+        assert not used & {"hull", "deck", "grate", "hazard_yellow"}, (spec.name, used)
+
+
+def test_wall_sparking_light() -> None:
+    info = ASSETS["wall_sparking"]
+    assert [(lt.marker, lt.color_hex) for lt in info.lights] == [("light_spark", PALETTE["spark_white"].hex)]
+    assert (info.lights[0].intensity, info.lights[0].range_m) == (1.2, 2.0)
+    names = {s.name for s in _specs_for("wall_sparking")}
+    assert {"wall_sparking_clean_on", "wall_sparking_clean_off", "wall_sparking_worn_on", "wall_sparking_worn_off"} <= names
+    spec = next(s for s in _specs_for("wall_sparking") if s.name == "wall_sparking_clean_on")
+    assert "light_spark" in {m.name for m in spec.markers}
+    sparks = [p for p, k in _merged(spec).items() if k == "spark_white"]
+    assert len(sparks) >= 30
+    assert max(z for _, _, z in sparks) - min(z for _, _, z in sparks) >= 30
+    off = next(s for s in _specs_for("wall_sparking") if s.name == "wall_sparking_clean_off")
+    assert "spark_white" not in _merged(off).keys_used()
+
+
+def test_wall_cables_torn_hangs_within_proud_limit() -> None:
+    torn = _merged(_clean("wall_cables_torn"))
+    intact = _merged(_clean("wall_straight_cables"))
+    lo, _ = torn.bounds()
+    assert -CORE - lo[1] <= PROUD_MAX
+    cables = {"cable_black", "cable_red", "cable_yellow"}
+    assert cables <= torn.keys_used()
+    for key in cables:
+        torn_xs = {x for (x, _, _), k in torn.items() if k == key}
+        intact_xs = {x for (x, _, _), k in intact.items() if k == key}
+        assert intact_xs - torn_xs, f"{key} run was not cut"
+        # a loose end hangs below the lowest point of the intact run
+        low_intact = min(z for (_, _, z), k in intact.items() if k == key)
+        assert min(z for (_, _, z), k in torn.items() if k == key) < low_intact, key
+
+
+# --- M3a Task 6: derelict props, growth and the cockpit console ---------------------------
+
+DERELICT_PROP_PLAN: dict[str, tuple[tuple[int, int], str]] = {
+    "broken_terminal": ((1, 1), "floor"),
+    "sparking_cable_wall": ((1, 1), "wall"),
+    "collapsed_bulkhead": ((2, 1), "floor"),
+    "torn_grate": ((1, 1), "floor"),
+    "debris_pile": ((1, 1), "floor"),
+    "bot_carcass": ((1, 1), "floor"),
+    "junction_box_sparking": ((1, 1), "wall"),
+    "growth_floor": ((1, 1), "floor"),
+    "growth_mass": ((1, 1), "floor"),
+    "cockpit_console": ((2, 1), "floor"),
+}
+
+
+def _top(base_id: str) -> int:
+    return _merged(_clean(base_id)).bounds()[1][2]
+
+
+def test_derelict_prop_infos() -> None:
+    for prop_id, (footprint, mount) in DERELICT_PROP_PLAN.items():
+        info = ASSETS[prop_id]
+        assert (info.act, info.category, info.footprint_cells, info.mount) == ("derelict", "props", footprint, mount), prop_id
+    assert ASSETS["cockpit_console"].lights[0].marker == "light_screen"
+
+
+def test_derelict_prop_power_variants() -> None:
+    powered = {"sparking_cable_wall", "junction_box_sparking", "cockpit_console"}
+    for prop_id in DERELICT_PROP_PLAN:
+        names = {s.name for s in _specs_for(prop_id)}
+        assert (f"{prop_id}_clean_on" in names) == (prop_id in powered), prop_id
+        assert f"{prop_id}_worn" in names or f"{prop_id}_worn_on" in names, prop_id
+
+
+def test_derelict_prop_heights() -> None:
+    assert 40 <= _top("collapsed_bulkhead") + 1 <= 90
+    assert _top("torn_grate") + 1 >= 24
+    assert 16 <= _top("debris_pile") + 1 <= 40
+    assert _top("bot_carcass") + 1 <= 24
+
+
+def test_growth_floor_is_walk_over() -> None:
+    grid = _merged(_clean("growth_floor"))
+    assert {k.rsplit("_", 1)[0] for k in grid.keys_used()} == {"growth"}  # shading adds _N suffixes
+    assert _top("growth_floor") < 11
+    assert len(grid) >= 300
+
+
+def test_growth_mass_height() -> None:
+    grid = _merged(_clean("growth_mass"))
+    assert 90 <= _top("growth_mass") + 1 <= 96
+    tops: dict[tuple[int, int], int] = {}
+    for (x, y, z), _ in grid.items():
+        tops[(x, y)] = max(tops.get((x, y), -1), z)
+    tall = sum(1 for t in tops.values() if t >= 80)
+    assert tall >= 0.25 * len(tops), f"only {tall} of {len(tops)} columns reach z >= 80; a spike is not a mass"
+    assert {"growth", "dhull"} <= {k.rsplit("_", 1)[0] for k in grid.keys_used()}
+
+
+@pytest.mark.parametrize("base_id", ["sparking_cable_wall", "junction_box_sparking"])
+def test_sparking_props_have_spark_light(base_id: str) -> None:
+    info = ASSETS[base_id]
+    assert [(lt.marker, lt.color_hex, lt.intensity, lt.range_m) for lt in info.lights] == [
+        ("light_spark", PALETTE["spark_white"].hex, 1.2, 2.0)
+    ]
+    on = next(s for s in _specs_for(base_id) if s.name == f"{base_id}_clean_on")
+    assert "light_spark" in {m.name for m in on.markers}
+    assert "spark_white" in _merged(on).keys_used()
+    off = next(s for s in _specs_for(base_id) if s.name == f"{base_id}_clean_off")
+    assert "spark_white" not in _merged(off).keys_used()
+
+
+def test_bot_carcass_eyes_dead() -> None:
+    used = _merged(_clean("bot_carcass")).keys_used()
+    assert "eye_yellow_off" in used
+    assert "eye_yellow" not in used and "eye_red" not in used
+
+
+def test_cockpit_console_has_screens() -> None:
+    grid = _merged(_clean("cockpit_console"))
+    assert "crt_green" in grid.keys_used()
+    assert {"led_red", "led_green"} & grid.keys_used()
+    lo, hi = grid.bounds()
+    assert hi[0] - lo[0] + 1 >= 90, "spans two cells"
+    greens = [x for (x, _, _), k in grid.items() if k == "crt_green"]
+    assert min(greens) < -8 and max(greens) > 8, "twin screens either side of centre"
+
+
+def test_broken_terminal_screen_dark_with_crack() -> None:
+    from themes.retro.models.props import crt_terminal
+
+    def glass_bezel(grid: VoxelGrid) -> int:  # interior of the screen glass, clear of the bezel rim
+        return sum(1 for (x, y, z), k in grid.items() if k == "bezel" and y == -5 and -13 <= x <= 12 and 29 <= z <= 44)
+
+    grid = _merged(_clean("broken_terminal"))
+    assert glass_bezel(crt_terminal.build_clean()) == 0
+    assert glass_bezel(grid) >= 20, "crack lines on the glass"
+    used = grid.keys_used()
+    assert "crt_green_dim" in used and "crt_green" not in used
+
+
+# --- M3a Task 7: the rest of the derelict roster ---------------------------------------------
+
+
+def test_cube_sentinel_drone_parts() -> None:
+    from voxelkit.manifest import RIGS
+
+    assert ASSETS["cube_sentinel"].footprint_cells == (1, 1) and "drone" in RIGS
+    for spec in _specs_for("cube_sentinel"):
+        parts = {p.name: p for p in spec.parts}
+        assert set(parts) == {"body", "eye", "thruster_l", "thruster_r"}
+        assert parts["body"].parent is None
+        assert {n: parts[n].parent for n in ("eye", "thruster_l", "thruster_r")} == {n: "body" for n in ("eye", "thruster_l", "thruster_r")}
+        lo, hi = parts["body"].grid.bounds()
+        assert all(26 <= h - l + 1 <= 34 for l, h in zip(lo, hi)), "a cube of about 30 voxels"
+        bases = {re.sub(r"_\d+$", "", k) for k in parts["body"].grid.keys_used()}
+        assert {"dhull", "rust"} <= bases
+        eye = parts["eye"].grid
+        assert {"eye_red", "bezel"} <= eye.keys_used()
+        assert eye.bounds()[1][1] < parts["body"].grid.bounds()[0][1], "the optic is on the -Y face"
+        l_lo, _ = parts["thruster_l"].grid.bounds()
+        _, r_hi = parts["thruster_r"].grid.bounds()
+        assert l_lo[0] > 0 > r_hi[0]
+        assert parts["thruster_l"].pivot[0] == -parts["thruster_r"].pivot[0] > 0
+        assert abs(parts["thruster_l"].pivot[0]) <= parts["body"].grid.bounds()[1][0] + 1
+        muzzle = next(m for m in spec.markers if m.name == "muzzle")
+        assert muzzle.parent == "eye" and muzzle.position[1] <= eye.bounds()[0][1] + 1
+        lo, hi = _merged(spec).bounds()
+        assert lo[2] >= 0 and -32 <= lo[0] and hi[0] < 32 and -32 <= lo[1] and hi[1] < 32
+
+
+def test_swarm_rig_registered() -> None:
+    from voxelkit.manifest import RIGS, AssetInfo
+
+    assert "swarm" in RIGS
+    AssetInfo("x", "derelict", "enemies", rig="swarm")
+    with pytest.raises(ValueError, match="bogus"):
+        AssetInfo("x", "derelict", "enemies", rig="bogus")
+
+
+def test_spark_mites_parts_and_radius() -> None:
+    from themes.retro.models.enemies.spark_mites import CENTRE, RADIUS
+
+    assert (CENTRE, RADIUS) == ((0, 0, 32), 16)
+    for spec in _specs_for("spark_mites"):
+        parts = {p.name: p for p in spec.parts}
+        assert set(parts) == {f"mite_{i}" for i in range(8)}
+        for part in parts.values():
+            assert part.parent is None
+            lo, hi = part.grid.bounds()
+            assert tuple(h - l + 1 for l, h in zip(lo, hi)) == (4, 4, 4) and len(part.grid) == 64
+            assert part.grid.keys_used() == {"mite_glow"}
+            centre = [(l + h + 1) / 2 for l, h in zip(lo, hi)]
+            assert sum((c - m) ** 2 for c, m in zip(centre, CENTRE)) <= RADIUS**2
+            assert part.pivot == tuple(centre)
+        light = next(m for m in spec.markers if m.name == "light_swarm")
+        assert light.parent == "mite_0"
+    info = ASSETS["spark_mites"]
+    assert [(lt.marker, lt.color_hex, lt.intensity, lt.range_m) for lt in info.lights] == [
+        ("light_swarm", PALETTE["mite_glow"].hex, 1.0, 2.0)
+    ]
+    assert sorted(s.name for s in _specs_for("spark_mites")) == ["spark_mites_clean", "spark_mites_worn"]
+
+
+def test_brood_sizes_share_the_alien_rig() -> None:
+    from themes.retro.templates.alien_body import ALIEN_PARTS
+
+    for base_id, height in (("brood_small", 28), ("brood_medium", 64)):
+        assert ASSETS[base_id].rig == "alien" and ASSETS[base_id].footprint_cells == (1, 1)
+        for spec in _specs_for(base_id):
+            parts = {p.name: p for p in spec.parts}
+            assert set(parts) == set(ALIEN_PARTS)
+            assert {n: p.parent for n, p in parts.items()} == ALIEN_PARENTS
+            lo, hi = _merged(spec).bounds()
+            assert lo[2] == 0 and abs(hi[2] + 1 - height) <= 2
+
+
+def test_brood_small_has_no_muzzle() -> None:
+    assert ASSETS["brood_small"].lights == ()
+    for spec in _specs_for("brood_small"):
+        assert "muzzle" not in {m.name for m in spec.markers}
+
+
+def test_brood_medium_markers() -> None:
+    info = ASSETS["brood_medium"]
+    assert [(lt.marker, lt.color_hex, lt.intensity, lt.range_m) for lt in info.lights] == [
+        ("light_sacs", PALETTE["sac_yellow"].hex, 0.8, 2.5)
+    ]
+    for spec in _specs_for("brood_medium"):
+        markers = {m.name: m.parent for m in spec.markers}
+        assert markers == {"muzzle": "head", "light_sacs": "sac"}
+
+
+def test_brood_scythes_grow_with_the_size() -> None:
+    def blade(base_id: str) -> int:
+        lo, hi = {p.name: p for p in _clean(base_id).parts}["scythe_r"].grid.bounds()
+        return max(h - l + 1 for l, h in zip(lo, hi))
+
+    assert blade("brood_small") < blade("brood_medium") < blade("brood_mother")
+
+
+def test_alien_markers_can_be_limited_and_reject_unknown_names() -> None:
+    from themes.retro.templates.alien_body import alien_markers
+
+    assert [m.name for m in alien_markers(64)] == ["muzzle", "light_sacs"]
+    assert [m.name for m in alien_markers(64, ("light_sacs",))] == ["light_sacs"]
+    assert alien_markers(28, ()) == ()
+    with pytest.raises(ValueError, match="bogus"):
+        alien_markers(64, ("bogus",))
+
+
+# --- M3a Task 8: the three survivors -----------------------------------------------------
+
+SURVIVOR_IDS = ("survivor_worker", "survivor_scientist", "survivor_pilot")
+SURVIVOR_DOMES = {"survivor_worker": "dome_amber", "survivor_scientist": "dome_cyan", "survivor_pilot": "dome_green"}
+SURVIVOR_SUITS = {"survivor_worker": "suit_yellow", "survivor_scientist": "suit_white", "survivor_pilot": "corp_teal"}
+
+
+def _survivor_parts(survivor_id: str) -> dict[str, VoxelGrid]:
+    import importlib
+
+    return importlib.import_module(f"themes.retro.models.characters.{survivor_id}").build_parts()
+
+
+def _all_keys(parts: dict[str, VoxelGrid]) -> set[str]:
+    return set().union(*(g.keys_used() for g in parts.values()))
+
+
+@pytest.mark.parametrize("survivor_id", SURVIVOR_IDS)
+def test_survivor_infos(survivor_id: str) -> None:
+    from voxelkit.manifest import LightSpec
+
+    info = ASSETS[survivor_id]
+    assert (info.act, info.category, info.rig) == ("derelict", "characters", "humanoid")
+    assert info.lights == (LightSpec("light_lantern", "#ffc46b", 1.0, 3.0),)
+    assert sorted(s.name for s in _specs_for(survivor_id)) == [f"{survivor_id}_clean", f"{survivor_id}_worn"]
+    for spec in _specs_for(survivor_id):
+        assert {m.name for m in spec.markers} >= {"hand_r", "hand_l", "light_lantern"}
+
+
+@pytest.mark.parametrize("survivor_id", SURVIVOR_IDS)
+def test_survivors_cracked_helmet(survivor_id: str) -> None:
+    from themes.retro.templates.hd_body import DOME_RADIUS, _dome_distance
+
+    head = _survivor_parts(survivor_id)["head"]
+    dome = SURVIVOR_DOMES[survivor_id]
+    assert {dome, "bezel"} <= head.keys_used()
+    crack = [pos for pos, key in head.items() if key == "bezel" and DOME_RADIUS - 1.5 <= _dome_distance(*pos) <= DOME_RADIUS]
+    xs = [x for x, _, _ in crack]
+    assert len(crack) >= 12 and max(xs) - min(xs) >= 10, "a crack line runs across the dome surface"
+
+
+@pytest.mark.parametrize("survivor_id", SURVIVOR_IDS)
+def test_survivors_carry_lantern(survivor_id: str) -> None:
+    parts = _survivor_parts(survivor_id)
+    assert "dome_amber" in parts["forearm_l"].keys_used()
+    assert "dome_amber" not in parts["forearm_r"].keys_used()
+    for spec in _specs_for(survivor_id):
+        marker = next(m for m in spec.markers if m.name == "light_lantern")
+        assert marker.parent == "forearm_l"
+        x, y, z = marker.position
+        lantern = [pos for pos, key in parts["forearm_l"].items() if key == "dome_amber"]
+        assert any(abs(x - (px + 0.5)) <= 1.5 and abs(y - (py + 0.5)) <= 1.5 and abs(z - (pz + 0.5)) <= 1.5 for px, py, pz in lantern)
+
+
+@pytest.mark.parametrize("survivor_id", SURVIVOR_IDS)
+def test_survivors_have_ragged_suits(survivor_id: str) -> None:
+    body = _survivor_parts(survivor_id)
+    torn = [k for k in ("torso", "pelvis", "arm_r", "leg_r", "shin_r", "arm_l", "leg_l", "shin_l") if "suit_dark" in body[k].keys_used()]
+    assert len(torn) >= 3, f"torn patches show suit_dark on several parts, got {torn}"
+    assert SURVIVOR_SUITS[survivor_id] in body["torso"].keys_used()
+
+
+def test_survivor_outfits_differ() -> None:
+    suits = {sid: SURVIVOR_SUITS[sid] in _all_keys(_survivor_parts(sid)) for sid in SURVIVOR_IDS}
+    assert all(suits.values())
+    for a in SURVIVOR_IDS:
+        for b in SURVIVOR_IDS:
+            if a != b:
+                assert SURVIVOR_SUITS[b] not in _survivor_parts(a)["torso"].keys_used(), (a, b)
+    worker, scientist, pilot = (_survivor_parts(sid) for sid in SURVIVOR_IDS)
+    assert "rust_dark" in worker["pelvis"].keys_used() or "hull_dark" in worker["pelvis"].keys_used(), "tool belt"
+    assert min(z for (_, _, z), k in scientist["leg_r"].items() if k == "suit_white") <= 16, "coat to the knees"
+    assert min(z for (_, _, z), k in scientist["leg_r"].items() if k == "suit_white") < min(
+        z for (_, _, z), k in worker["leg_r"].items() if k == "suit_yellow"
+    ) or "suit_dark" in scientist["shin_r"].keys_used()
+    assert {"steel", "bezel"} <= pilot["head"].keys_used(), "headset on the helmet rim"
+    headset = [pos for pos, k in pilot["head"].items() if k == "bezel" and abs(pos[0]) >= 9]
+    assert headset, "ear cups sit outside the dome"
+
+
+def test_survivor_tear_rejects_empty_patch() -> None:
+    from themes.retro.templates.survivor_gear import tear_suit
+
+    body = {"torso": VoxelGrid()}
+    body["torso"].fill_box((0, 0, 0), (3, 3, 3), "suit_white")
+    with pytest.raises(ValueError, match="probe"):
+        tear_suit("probe", body, (("torso", (10, 10, 10), (12, 12, 12)),))
+    tear_suit("probe", body, (("torso", (0, 0, 0), (1, 1, 1)),))
+    assert body["torso"].get((0, 0, 0)) == "suit_dark" and body["torso"].get((3, 3, 3)) == "suit_white"
+
+
+def test_survivor_crack_rejects_missing_dome() -> None:
+    from themes.retro.templates.survivor_gear import crack_dome
+
+    head = VoxelGrid()
+    head.fill_box((-5, -5, 52), (4, 4, 63), "skin_mid")
+    with pytest.raises(ValueError, match="probe"):
+        crack_dome("probe", head, "dome_cyan")
