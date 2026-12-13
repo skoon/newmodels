@@ -13,6 +13,7 @@ from themes.retro.wear import retro_wear_rules
 from voxelkit.grid import VoxelGrid
 from voxelkit.manifest import AssetInfo
 from voxelkit.model import Marker, ModelSpec, Vec3
+from voxelkit.rig import retro_humanoid_rig
 from voxelkit.variants import WearRules
 
 _RIGHT_SKELETON: dict[str, tuple[Vec3, str | None]] = {
@@ -40,6 +41,11 @@ def _build_skeleton() -> dict[str, tuple[Vec3, str | None]]:
 
 
 SKELETON: dict[str, tuple[Vec3, str | None]] = _build_skeleton()
+RETRO_HUMANOID_RIG = retro_humanoid_rig(
+    {name: pivot for name, (pivot, _) in SKELETON.items()},
+    height_z=64.0,
+    hand_z=28.0,
+)
 
 # characters wear their suits, but their helmet domes and suit lights never burn out
 CHARACTER_WEAR: WearRules = retro_wear_rules(dead_chance=0.0)
@@ -198,4 +204,5 @@ def humanoid_variants(
         pivots={name: pivot for name, (pivot, _) in SKELETON.items()},
         parents={name: parent for name, (_, parent) in SKELETON.items()},
         markers=HAND_MARKERS + markers,
+        rig=RETRO_HUMANOID_RIG,
     )

@@ -65,7 +65,9 @@ def _component_count(grid: VoxelGrid, keys: set[str], max_z: int = 1) -> int:
     return count
 
 
-HD_THEMES: list[Theme] = [theme for theme in all_themes().values() if theme.all_hd_specs()]
+HD_THEMES: list[Theme] = [
+    theme for theme in all_themes().values() if theme.all_specs() and theme.all_hd_specs()
+]
 
 ALL_HD_MODULES: list[tuple[Theme, ModuleType]] = [
     (theme, module)
@@ -127,7 +129,8 @@ def test_all_four_themes_expose_expected_hd_counts() -> None:
     assert len(fantasy.hd_furniture) == 4
     assert len(fantasy.hd_people) == 3
     assert len(fantasy.hd_weapons) == 2
-    assert len(fantasy.all_hd_specs()) == len(fantasy.all_specs()) + 12  # 19 + 12 = 31
+    assert len(fantasy.hd_monsters) == 8
+    assert len(fantasy.all_hd_specs()) == len(fantasy.all_specs()) + 20  # 19 + 20 = 39
 
     superhero = get_theme("superhero")
     assert len(superhero.hd_furniture) == 3
@@ -421,3 +424,23 @@ def test_hd_export_is_a_loadable_glb(path) -> None:
     assert counts["vertices"] > 0
     assert counts["triangles"] > 0
     assert counts["materials"] > 0
+
+
+@pytest.mark.skipif(not HD_EXPORTS, reason="no built HD exports yet; run scripts/build_hd.py")
+def test_built_hd_rigged_exports_carry_full_skeleton_skins() -> None:
+    from themes import all_themes
+
+    for theme_name, theme in all_themes().items():
+        theme_dir = HD_OUT_DIR if theme_name == "cyberpunk" else HD_OUT_DIR / theme_name
+        for spec in theme.all_hd_specs():
+            path = theme_dir / spec.category / f"{spec.name}.glb"
+            if not path.exists():
+                continue
+            glb = read_glb(path)
+            if spec.rig is not None:
+                assert len(glb.skins) >= 1, f"{path} missing glTF skin"
+                assert set(spec.rig.bone_names()) <= set(glb.skin_joint_names(0)), (
+                    f"{path} missing bones: {set(spec.rig.bone_names()) - set(glb.skin_joint_names(0))}"
+                )
+            else:
+                assert glb.skins == [], f"{path} unexpectedly has skin"

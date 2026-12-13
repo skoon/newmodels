@@ -10,7 +10,7 @@ from hd_models.common import footprint_half_extents
 from hd_models.people import base_body as hd_base_body
 from themes import get_theme
 from themes.scifi.hd_models import registry as hd_registry
-from themes.scifi.hd_models.props import airlock_bulkhead as hd_airlock_bulkhead
+from themes.scifi.hd_models.furniture import airlock_bulkhead as hd_airlock_bulkhead
 from themes.scifi.palette import PALETTE
 from themes.scifi.templates.base_character import SKELETON
 from voxelkit.config import (
@@ -89,7 +89,7 @@ def test_scifi_theme_exposes_hd_models() -> None:
     scifi = get_theme("scifi")
     hd_specs = scifi.all_hd_specs()
     assert len(hd_registry.PEOPLE) == 3
-    assert len(hd_registry.PROPS) == 3
+    assert len(hd_registry.FURNITURE) == 3
     assert len(hd_registry.WEAPONS) == 2
     assert len(ALL_SCIFI_HD_SPECS) == 19
     assert [s.name for s in hd_specs] == [s.name for s in ALL_SCIFI_HD_SPECS]
@@ -160,8 +160,8 @@ class TestSciFiHDPeople:
         assert first == [spec_digest(spec) for spec in module.build()]
 
 
-@pytest.mark.parametrize("module", hd_registry.PROPS, ids=_module_id)
-class TestSciFiHDProps:
+@pytest.mark.parametrize("module", hd_registry.FURNITURE, ids=_module_id)
+class TestSciFiHDFurniture:
     def test_variants_match_power_state(self, module: ModuleType) -> None:
         specs = _cached_hd_build(module)
         base = _module_id(module)
@@ -217,7 +217,7 @@ class TestSciFiHDWeapons:
         assert held.name == _module_id(module)
         assert detail.name == f"{held.name}_detail"
         assert held.voxel_size == HD_VOXEL_SIZE_M
-        assert detail.voxel_size == pytest.approx(VOXEL_SIZE_M / WEAPON_DETAIL_FACTOR)
+        assert detail.voxel_size == pytest.approx(HD_VOXEL_SIZE_M / WEAPON_DETAIL_FACTOR)
 
     def test_both_scales_have_same_real_length(self, module: ModuleType) -> None:
         held, detail = _cached_hd_build(module)
@@ -226,7 +226,7 @@ class TestSciFiHDWeapons:
         assert held_len == pytest.approx(detail_len)
 
     def test_detail_length_is_in_range(self, module: ModuleType) -> None:
-        assert 48 <= _cached_hd_build(module)[1].parts[0].grid.size()[1] <= 64
+        assert 96 <= _cached_hd_build(module)[1].parts[0].grid.size()[1] <= 128
 
     def test_single_connected_mesh(self, module: ModuleType) -> None:
         for spec in _cached_hd_build(module):
@@ -297,6 +297,12 @@ def test_scifi_hd_export_matches_spec_parts_materials_and_extents(name: str) -> 
     for part in spec.parts:
         palette_keys |= part.grid.keys_used()
     assert glb.material_names == palette_keys
+
+    if spec.rig is not None:
+        assert len(glb.skins) >= 1
+        assert set(spec.rig.bone_names()) <= set(glb.skin_joint_names(0))
+    else:
+        assert glb.skins == []
 
     parts = {part.name: part for part in spec.parts}
     for mesh in glb.meshes:

@@ -163,3 +163,100 @@ class TestFantasyWeapons:
             lo, hi = part.grid.bounds()
             assert part.pivot[1] > (lo[1] + hi[1] + 1) / 2
             assert part.pivot[2] < (lo[2] + hi[2] + 1) / 2
+
+
+def _count_6_components(grid: VoxelGrid) -> int:
+    remaining = {pos for pos, _ in grid.items()}
+    components = 0
+    while remaining:
+        components += 1
+        stack = [remaining.pop()]
+        while stack:
+            x, y, z = stack.pop()
+            for dx, dy, dz in NEIGHBOR_OFFSETS:
+                nb = (x + dx, y + dy, z + dz)
+                if nb in remaining:
+                    remaining.remove(nb)
+                    stack.append(nb)
+    return components
+
+
+def _fantasy_hd_monsters():
+    from themes.fantasy.hd_models import registry as hd_registry
+
+    return hd_registry.MONSTERS
+
+
+@pytest.mark.parametrize("module", _fantasy_hd_monsters(), ids=_module_id)
+class TestFantasyHDMonsters:
+    def test_monster_common_invariants(self, module: ModuleType) -> None:
+        from voxelkit.config import HD_VOXEL_SIZE_M
+        from voxelkit.mesher import build_mesh
+
+        (spec,) = module.build()
+        validate_spec(spec)
+        assert spec.category == "monsters"
+        assert spec.voxel_size == HD_VOXEL_SIZE_M
+        assert spec.greedy_mesh is True
+
+        for part in spec.parts:
+            exposed = {
+                key
+                for pos, key in part.grid.items()
+                if part.grid.exposed_face_count(pos) > 0
+            }
+            assert part.grid.keys_used() == exposed, (
+                f"{spec.name}/{part.name} has buried keys: {sorted(part.grid.keys_used() - exposed)}"
+            )
+            p_lo, p_hi = part.grid.bounds()
+            for axis in range(3):
+                assert p_lo[axis] <= part.pivot[axis] <= p_hi[axis] + 1
+
+        merged = merge_grids([part.grid for part in spec.parts])
+        lo, hi = merged.bounds()
+        assert lo[2] == 0
+        assert lo[0] + hi[0] + 1 == 0
+        assert sum(len(part.grid) for part in spec.parts) == len(merged)
+
+        greedy_faces = sum(len(build_mesh(part.grid, greedy=True).faces) for part in spec.parts)
+        raw_faces = sum(len(build_mesh(part.grid, greedy=False).faces) for part in spec.parts)
+        assert greedy_faces / raw_faces < 0.65
+
+        emissive_count = sum(1 for _, key in merged.items() if PALETTE[key].emission > 0)
+        assert emissive_count / len(merged) < 0.05
+
+    def test_monster_rig_contract(self, module: ModuleType) -> None:
+        from hd_models.people import base_body as hd_base_body
+        from themes.fantasy.hd_models.monsters.rigs import (
+            GOBLIN_HEIGHT_VOXELS,
+            GOBLIN_SKELETON,
+            SPIDER_SKELETON,
+        )
+
+        (spec,) = module.build()
+        merged = merge_grids([part.grid for part in spec.parts])
+        lo, hi = merged.bounds()
+        height = hi[2] - lo[2] + 1
+
+        if spec.name.startswith("goblin_"):
+            assert {part.name for part in spec.parts} == GOBLIN_SKELETON.keys()
+            for part in spec.parts:
+                assert (part.pivot, part.parent) == GOBLIN_SKELETON[part.name]
+            assert height == GOBLIN_HEIGHT_VOXELS
+        elif spec.name.endswith("_spider"):
+            assert {part.name for part in spec.parts} == SPIDER_SKELETON.keys()
+            for part in spec.parts:
+                assert (part.pivot, part.parent) == SPIDER_SKELETON[part.name]
+            parts = {part.name: part for part in spec.parts}
+            assert parts["cephalothorax"].grid.bounds()[0][2] >= 4
+            assert parts["abdomen"].grid.bounds()[0][2] >= 5
+            for idx in range(1, 5):
+                for side in ("R", "L"):
+                    leg = parts[f"leg_{side}{idx}"].grid
+                    assert leg.bounds()[0][2] == 0
+                    assert _count_6_components(leg) == 1
+        else:
+            assert {part.name for part in spec.parts} == hd_base_body.SKELETON.keys()
+            for part in spec.parts:
+                assert (part.pivot, part.parent) == hd_base_body.SKELETON[part.name]
+            assert height == hd_base_body.HD_PERSON_HEIGHT_VOXELS

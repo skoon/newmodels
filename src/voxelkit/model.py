@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from voxelkit.config import VOXEL_SIZE_M
 from voxelkit.grid import VoxelGrid
+from voxelkit.rig import RigSpec, validate_rig
 
 Vec3 = tuple[float, float, float]
 
@@ -38,6 +39,7 @@ class ModelSpec:
     preview_dir: Vec3 = (0.8, -1.0, 0.6)
     # when True, adjacent coplanar same-material faces are merged into larger quads
     greedy_mesh: bool = False
+    rig: RigSpec | None = None
 
     def part(self, name: str) -> Part:
         for part in self.parts:
@@ -55,3 +57,5 @@ def validate_spec(spec: ModelSpec) -> None:
     for item in (*spec.parts, *spec.markers):
         if item.parent is not None and item.parent not in names:
             raise ValueError(f"{spec.name}: {item.name} has unknown parent {item.parent!r}")
+    if spec.rig is not None:
+        validate_rig(spec.rig, names)

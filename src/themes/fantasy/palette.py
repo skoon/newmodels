@@ -55,6 +55,13 @@ PALETTE: Mapping[str, PaletteEntry] = {
     "rune_cyan_off": PaletteEntry("#0a3631"),
     "arcane_glow": PaletteEntry("#c438ff", emission=5.0, off_key="arcane_off"),
     "arcane_off": PaletteEntry("#2e0d3d"),
+    # Monster Skins, Bone & Chitin
+    "orc_skin": PaletteEntry("#4d6e35"),
+    "orc_skin_shadow": PaletteEntry("#354f24"),
+    "goblin_skin": PaletteEntry("#658c38"),
+    "bone": PaletteEntry("#dfd5be"),
+    "bone_shadow": PaletteEntry("#aba088"),
+    "chitin_dark": PaletteEntry("#191722"),
 }
 
 validate_palette(PALETTE)

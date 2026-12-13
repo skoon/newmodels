@@ -57,6 +57,12 @@ def test_export_matches_the_model_it_came_from(name: str) -> None:
         palette_keys |= part.grid.keys_used()
     assert glb.material_names == palette_keys
 
+    if spec.rig is not None:
+        assert len(glb.skins) >= 1
+        assert set(spec.rig.bone_names()) <= set(glb.skin_joint_names(0))
+    else:
+        assert glb.skins == []
+
 
 @pytest.mark.parametrize("name", sorted(SPECS))
 def test_exported_meshes_keep_the_voxel_scale(name: str) -> None:

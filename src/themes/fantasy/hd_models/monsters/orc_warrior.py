@@ -47,13 +47,13 @@ def build() -> list[ModelSpec]:
 
     # --- Head: jagged black mohawk ridge, ponytail braid, and face warpaint ---
     head = grids["head"]
-    head.recolor_box((-6, -5, 62), (-3, 3, 62), "orc_skin")
-    head.recolor_box((2, -5, 62), (5, 3, 62), "orc_skin")
-    head.clear_box((-5, -4, 63), (-3, 2, 63))
-    head.clear_box((2, -4, 63), (4, 2, 63))
-    head.fill_box((-2, -4, 63), (1, 3, 63), "hair_black")
-    head.fill_box((-2, 4, 52), (1, 5, 62), "hair_black")
-    head.recolor_box((-2, 4, 58), (1, 5, 59), "aged_brass")
+    head.recolor_box((-8, -6, 62), (-3, 5, 62), "orc_skin")
+    head.recolor_box((2, -6, 62), (7, 5, 62), "orc_skin")
+    head.clear_box((-8, -6, 63), (-3, 5, 63))
+    head.clear_box((2, -6, 63), (7, 5, 63))
+    head.fill_box((-2, -5, 63), (1, 4, 63), "hair_black")
+    head.fill_box((-2, 5, 52), (1, 6, 62), "hair_black")
+    head.recolor_box((-2, 5, 58), (1, 6, 59), "aged_brass")
     # War-paint bar across cheek/brow ridge & eye scar.
     head.recolor_box((-6, FACE - 1, 56), (-4, FACE - 1, 57), "hood_crimson")
     head.recolor_box((-6, FACE, 52), (-4, FACE, 53), "blood_dried")

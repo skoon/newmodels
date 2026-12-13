@@ -9,6 +9,9 @@ from dataclasses import dataclass
 
 from voxelkit.grid import VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
+from voxelkit.rig import RigSpec, humanoid_rig
+
+HUMANOID_RIG = humanoid_rig(1.0)
 
 DEPTH = (-2, 1)
 FRONT = DEPTH[0]
@@ -111,11 +114,16 @@ def build_body(outfit: Outfit) -> dict[str, VoxelGrid]:
     }
 
 
-def assemble(name: str, grids: dict[str, VoxelGrid]) -> ModelSpec:
+def assemble(
+    name: str,
+    grids: dict[str, VoxelGrid],
+    *,
+    rig: RigSpec | None = HUMANOID_RIG,
+) -> ModelSpec:
     if grids.keys() != SKELETON.keys():
         raise ValueError(f"{name}: body parts do not match the skeleton")
     parts = tuple(
         Part(part_name, grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in SKELETON.items()
     )
-    return ModelSpec(name=name, category="people", parts=parts)
+    return ModelSpec(name=name, category="people", parts=parts, rig=rig)

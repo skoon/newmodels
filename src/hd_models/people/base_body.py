@@ -10,8 +10,11 @@ from models.people.base_body import Outfit
 from voxelkit.config import HD_DETAIL_FACTOR, PERSON_HEIGHT_VOXELS
 from voxelkit.grid import VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
+from voxelkit.rig import RigSpec, humanoid_rig
 
 HD_PERSON_HEIGHT_VOXELS: int = PERSON_HEIGHT_VOXELS * HD_DETAIL_FACTOR  # 64
+DEFAULT_PERSON_PREVIEW_DIR: Vec3 = (0.7, -1.0, 0.35)
+HD_HUMANOID_RIG = humanoid_rig(float(HD_DETAIL_FACTOR))
 
 DEPTH = (-4, 3)
 FRONT = DEPTH[0]
@@ -130,22 +133,36 @@ def paint_brows_and_mouth(
     head.recolor_box((-2, FACE, 50), (1, FACE, 50), mouth_key)
 
 
-def assemble(name: str, grids: dict[str, VoxelGrid]) -> ModelSpec:
+def assemble(
+    name: str,
+    grids: dict[str, VoxelGrid],
+    *,
+    preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
+    rig: RigSpec | None = HD_HUMANOID_RIG,
+) -> ModelSpec:
     if grids.keys() != SKELETON.keys():
         raise ValueError(f"{name}: body parts do not match the HD skeleton")
     parts = tuple(
         Part(part_name, grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in SKELETON.items()
     )
-    return hd_spec(name=name, category="people", parts=parts)
+    return hd_spec(
+        name=name,
+        category="people",
+        parts=parts,
+        preview_dir=preview_dir,
+        rig=rig,
+    )
 
 
 __all__ = [
     "ARM_X",
     "BACK",
+    "DEFAULT_PERSON_PREVIEW_DIR",
     "DEPTH",
     "FACE",
     "FRONT",
+    "HD_HUMANOID_RIG",
     "HD_PERSON_HEIGHT_VOXELS",
     "HEAD_BACK",
     "LEG_X",

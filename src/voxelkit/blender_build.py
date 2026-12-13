@@ -3,12 +3,13 @@
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from voxelkit.config import EXPORT_FORMATS, PREVIEW_RESOLUTION_PX
 from voxelkit.mesher import build_mesh
 from voxelkit.model import ModelSpec, Part, Vec3, validate_spec
 from voxelkit.palette import PALETTE, PaletteEntry, hex_to_linear_rgb
+from voxelkit.rig import Bone
 from voxelkit.theme import RenderPreset
 from collections.abc import Mapping
 
@@ -49,10 +50,12 @@ def _build_mesh_datablock(
     palette: Mapping[str, PaletteEntry] | None = None,
     *,
     greedy: bool = False,
+    model_space: bool = False,
 ) -> bpy.types.Mesh:
     data = build_mesh(part.grid, greedy=greedy)
+    origin = (0.0, 0.0, 0.0) if model_space else part.pivot
     vertices = [
-        tuple((corner[axis] - part.pivot[axis]) * voxel_size for axis in range(3))
+        tuple((corner[axis] - origin[axis]) * voxel_size for axis in range(3))
         for corner in data.vertices
     ]
     mesh = bpy.data.meshes.new(part.name)
@@ -73,9 +76,119 @@ def _place(obj: bpy.types.Object, position: Vec3, parent: bpy.types.Object | Non
     obj.location = tuple((position[i] - parent_position[i]) * voxel_size for i in range(3))
 
 
+def _topological_bones(bones: tuple[Bone, ...]) -> list[Bone]:
+    """Order bones parent-first so every parent EditBone exists before its children."""
+    by_name = {bone.name: bone for bone in bones}
+    ordered: list[Bone] = []
+    visited: set[str] = set()
+
+    def visit(bone: Bone) -> None:
+        if bone.name in visited:
+            return
+        if bone.parent is not None:
+            visit(by_name[bone.parent])
+        visited.add(bone.name)
+        ordered.append(bone)
+
+    for bone in bones:
+        visit(bone)
+    return ordered
+
+
+def _build_armature(spec: ModelSpec, scene: bpy.types.Scene) -> bpy.types.Object:
+    rig = spec.rig
+    assert rig is not None
+    arm_data = bpy.data.armatures.new(rig.name)
+    arm_obj = bpy.data.objects.new(spec.name, arm_data)
+    arm_obj.location = (0.0, 0.0, 0.0)
+    scene.collection.objects.link(arm_obj)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    edit_bones: dict[str, bpy.types.EditBone] = {}
+    for bone in _topological_bones(rig.bones):
+        eb = arm_data.edit_bones.new(bone.name)
+        eb.head = Vector(bone.head) * spec.voxel_size
+        eb.tail = Vector(bone.tail) * spec.voxel_size
+        eb.use_connect = False
+        if bone.parent is not None:
+            eb.parent = edit_bones[bone.parent]
+        eb.align_roll(Vector(bone.align_z))
+        eb.use_deform = True
+        edit_bones[bone.name] = eb
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for pb in arm_obj.pose.bones:
+        pb.rotation_mode = "XYZ"
+    return arm_obj
+
+
+def _bind_part_to_bone(
+    obj: bpy.types.Object, arm_obj: bpy.types.Object, bone_name: str
+) -> None:
+    """Assign 100% rigid weight of all vertices to ``bone_name`` on ``arm_obj``."""
+    vg = obj.vertex_groups.new(name=bone_name)
+    vert_count = len(obj.data.vertices)
+    if vert_count > 0:
+        vg.add(list(range(vert_count)), 1.0, "REPLACE")
+    mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+    mod.object = arm_obj
+
+
+def _build_rigged_model(
+    spec: ModelSpec, scene: bpy.types.Scene, palette: Mapping[str, PaletteEntry] | None
+) -> list[bpy.types.Object]:
+    rig = spec.rig
+    assert rig is not None
+    arm_obj = _build_armature(spec, scene)
+    bindings = rig.binding_map()
+    objects: list[bpy.types.Object] = []
+
+    for part in spec.parts:
+        mesh = _build_mesh_datablock(
+            part,
+            spec.voxel_size,
+            palette,
+            greedy=spec.greedy_mesh,
+            model_space=True,
+        )
+        obj = bpy.data.objects.new(part.name, mesh)
+        scene.collection.objects.link(obj)
+        obj.parent = arm_obj
+        obj.location = (0.0, 0.0, 0.0)
+        _bind_part_to_bone(obj, arm_obj, bindings[part.name])
+        objects.append(obj)
+
+    if spec.markers:
+        bpy.context.view_layer.update()
+        root_bone_name = rig.bones[0].name
+        for marker in spec.markers:
+            empty = bpy.data.objects.new(marker.name, None)
+            empty.empty_display_size = spec.voxel_size * 2
+            scene.collection.objects.link(empty)
+            bone_name = (
+                bindings.get(marker.parent, marker.parent)
+                if marker.parent is not None
+                else root_bone_name
+            )
+            empty.parent = arm_obj
+            empty.parent_type = "BONE"
+            empty.parent_bone = bone_name
+            bpy.context.view_layer.update()
+            empty.matrix_world = Matrix.Translation(Vector(marker.position) * spec.voxel_size)
+            objects.append(empty)
+
+    return [arm_obj, *objects]
+
+
 def build_model(spec: ModelSpec, scene: bpy.types.Scene, palette: Mapping[str, PaletteEntry] | None = None) -> list[bpy.types.Object]:
     """Create the spec's objects in the scene. The first returned object is the root."""
     validate_spec(spec)
+    if spec.rig is not None:
+        return _build_rigged_model(spec, scene, palette)
     collection = scene.collection
     objects: dict[str, bpy.types.Object] = {}
     positions: dict[str, Vec3] = {}
@@ -132,15 +245,21 @@ def export_model(objects: list[bpy.types.Object], base_path: Path) -> list[Path]
         path = base_path.with_suffix(f".{fmt}")
         if fmt == "glb":
             bpy.ops.export_scene.gltf(
-                filepath=str(path), export_format="GLB", use_selection=True
+                filepath=str(path),
+                export_format="GLB",
+                use_selection=True,
+                export_skins=True,
+                export_def_bones=False,
             )
         elif fmt == "fbx":
             bpy.ops.export_scene.fbx(
                 filepath=str(path),
                 use_selection=True,
-                object_types={"MESH", "EMPTY"},
+                object_types={"ARMATURE", "MESH", "EMPTY"},
                 apply_scale_options="FBX_SCALE_UNITS",
                 mesh_smooth_type="FACE",
+                add_leaf_bones=False,
+                use_armature_deform_only=False,
             )
         else:
             raise ValueError(f"unsupported export format {fmt!r}")

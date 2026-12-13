@@ -54,13 +54,15 @@ def build() -> list[ModelSpec]:
     recolor_mirror_x(head, (-6, FACE, 52), (-4, FACE, 53), "bone")
     head.recolor_box((-1, FACE, 59), (0, FACE, 60), "rune_glow_cyan")
     # Ceremonial beast skull crown & tall swept bone horns (z = 60..63).
-    head.fill_box((-5, -5, 61), (4, 2, 62), "leather_dark")
-    head.fill_box((-3, -6, 61), (2, -5, 63), "bone")
-    head.recolor_box((-1, -6, 62), (0, -6, 63), "rune_glow_cyan")
-    fill_mirror_x(head, (-7, -3, 60), (-5, 0, 62), "bone")
-    fill_mirror_x(head, (-9, -1, 61), (-7, 0, 63), "bone_shadow")
+    head.fill_box((-8, -6, 61), (7, 5, 62), "leather_dark")
+    head.clear_box((-8, -6, 63), (7, 5, 63))
+    head.fill_box((-4, -2, 63), (3, 3, 63), "hair_black")
+    head.fill_box((-3, -7, 61), (2, -6, 63), "bone")
+    head.recolor_box((-1, -7, 62), (0, -7, 63), "rune_glow_cyan")
+    fill_mirror_x(head, (-9, -3, 60), (-7, 0, 62), "bone")
+    fill_mirror_x(head, (-11, -1, 61), (-9, 0, 63), "bone_shadow")
     # Trailing crimson feathers behind the headdress.
-    fill_mirror_x(head, (-6, 2, 57), (-5, 4, 61), "hood_crimson")
+    fill_mirror_x(head, (-6, 5, 57), (-5, 6, 61), "hood_crimson")
 
     # --- Horned bone shoulder fetishes & glowing tattooed forearms ---
     for side, sign in (("R", -1), ("L", 1)):

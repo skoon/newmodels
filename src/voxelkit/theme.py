@@ -42,6 +42,7 @@ class Theme:
     hd_vehicles: tuple[Any, ...] = ()
     hd_people: tuple[Any, ...] = ()
     hd_weapons: tuple[Any, ...] = ()
+    hd_monsters: tuple[Any, ...] = ()
     hd_spec_provider: Callable[[], list[ModelSpec]] | None = None
     # when set, build_hd.py writes <name>.manifest.json next to each export
     manifest_provider: Callable[[ModelSpec], dict[str, Any]] | None = None
@@ -62,5 +63,6 @@ class Theme:
             *self.hd_vehicles,
             *self.hd_people,
             *self.hd_weapons,
+            *self.hd_monsters,
         )
         return [spec for module in modules for spec in module.build()]

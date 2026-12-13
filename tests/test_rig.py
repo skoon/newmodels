@@ -5,7 +5,16 @@ import pytest
 from voxelkit.config import HD_VOXEL_SIZE_M, VOXEL_SIZE_M
 from voxelkit.grid import VoxelGrid
 from voxelkit.model import ModelSpec, Part, validate_spec
-from voxelkit.rig import Bone, RigSpec, humanoid_rig, validate_rig
+from voxelkit.rig import (
+    Bone,
+    RigSpec,
+    goblin_rig,
+    humanoid_rig,
+    retro_humanoid_rig,
+    scale_rig,
+    spider_rig,
+    validate_rig,
+)
 
 
 def _dummy_parts(names: tuple[str, ...]) -> tuple[Part, ...]:
@@ -122,6 +131,42 @@ def test_validate_spec_validates_rig_only_when_present() -> None:
         validate_spec(rigged)
 
 
+def test_scale_goblin_spider_and_retro_rigs() -> None:
+    std = humanoid_rig(1.0)
+    scaled = scale_rig(std, 2.0)
+    assert scaled == humanoid_rig(2.0)
+
+    gob = goblin_rig()
+    assert len(gob.bones) == 11
+    assert gob.bone_names()[0] == "root"
+    assert len(gob.binding_map()) == 10
+    validate_rig(gob, gob.binding_map().keys())
+
+    spd = spider_rig()
+    assert len(spd.bones) == 11
+    assert spd.bone_names() == (
+        "root",
+        "cephalothorax",
+        "abdomen",
+        "leg_R1",
+        "leg_R2",
+        "leg_R3",
+        "leg_R4",
+        "leg_L1",
+        "leg_L2",
+        "leg_L3",
+        "leg_L4",
+    )
+    assert len(spd.binding_map()) == 10
+    validate_rig(spd, spd.binding_map().keys())
+
+    from themes.retro.templates.hd_body import RETRO_HUMANOID_RIG, SKELETON as RETRO_SKELETON
+
+    assert len(RETRO_HUMANOID_RIG.bones) == 12
+    assert len(RETRO_HUMANOID_RIG.binding_map()) == 11
+    validate_rig(RETRO_HUMANOID_RIG, RETRO_SKELETON.keys())
+
+
 def test_cyberpunk_standard_and_hd_people_carry_humanoid_rig() -> None:
     from hd_models import registry as hd_registry
     from hd_models.people.base_body import HD_HUMANOID_RIG
@@ -136,7 +181,7 @@ def test_cyberpunk_standard_and_hd_people_carry_humanoid_rig() -> None:
         for part in spec.parts:
             assert bones[spec.rig.binding_map()[part.name]].head == part.pivot
 
-    assert len(hd_registry.PEOPLE) == 12
+    assert len(hd_registry.PEOPLE) == 24
     for module in hd_registry.PEOPLE:
         (spec,) = module.build()
         assert spec.rig == HD_HUMANOID_RIG
@@ -145,25 +190,63 @@ def test_cyberpunk_standard_and_hd_people_carry_humanoid_rig() -> None:
             assert bones[spec.rig.binding_map()[part.name]].head == part.pivot
 
 
-def test_non_people_and_other_themes_stay_unrigged() -> None:
-    from hd_models import registry as hd_registry
-    from models import registry as std_registry
-    from themes import get_theme
+def test_all_themes_rig_scope_and_pivot_alignment() -> None:
+    from hd_models.people.base_body import HD_HUMANOID_RIG
+    from models.people.base_body import HUMANOID_RIG
+    from themes import all_themes
+    from themes.fantasy.hd_models.monsters.rigs import GOBLIN_RIG, SPIDER_RIG
+    from themes.retro.models.enemies.rust_walker import RUST_WALKER_RIG
+    from themes.retro.templates.hd_body import RETRO_HUMANOID_RIG
 
-    for module in (*std_registry.FURNITURE, *std_registry.VEHICLES, *std_registry.WEAPONS):
-        for spec in module.build():
-            assert spec.rig is None
-
-    for module in (*hd_registry.STRUCTURES, *hd_registry.PROPS, *hd_registry.VEHICLES, *hd_registry.WEAPONS):
-        for spec in module.build():
-            assert spec.rig is None
-
-    for theme_name in ("fantasy", "scifi", "superhero"):
-        theme = get_theme(theme_name)
+    rigged_counts: dict[str, int] = {}
+    for theme_name, theme in all_themes().items():
+        rigged = 0
         for spec in theme.all_specs():
-            assert spec.rig is None
+            if spec.category == "people":
+                assert spec.rig == HUMANOID_RIG, f"{theme_name}/{spec.name} missing HUMANOID_RIG"
+                bones = {b.name: b for b in spec.rig.bones}
+                for part in spec.parts:
+                    assert bones[spec.rig.binding_map()[part.name]].head == part.pivot
+                rigged += 1
+            else:
+                assert spec.rig is None, f"{theme_name}/{spec.name} should be unrigged"
+
         for spec in theme.all_hd_specs():
-            assert spec.rig is None
+            if spec.category == "people":
+                assert spec.rig == HD_HUMANOID_RIG, f"{theme_name} HD/{spec.name} missing HD_HUMANOID_RIG"
+                rigged += 1
+            elif spec.category == "monsters":
+                if spec.name.startswith("goblin_"):
+                    assert spec.rig == GOBLIN_RIG
+                elif spec.name.endswith("_spider"):
+                    assert spec.rig == SPIDER_RIG
+                else:
+                    assert spec.rig == HD_HUMANOID_RIG
+                rigged += 1
+            elif theme_name == "retro" and (
+                spec.category == "characters"
+                or spec.name.startswith(("security_bot_", "rust_walker_"))
+            ):
+                expected = RUST_WALKER_RIG if spec.name.startswith("rust_walker_") else RETRO_HUMANOID_RIG
+                assert spec.rig == expected, f"retro/{spec.name} rig mismatch"
+                rigged += 1
+            else:
+                assert spec.rig is None, f"{theme_name} HD/{spec.name} should be unrigged"
+                continue
+
+            bones = {b.name: b for b in spec.rig.bones}
+            for part in spec.parts:
+                assert bones[spec.rig.binding_map()[part.name]].head == part.pivot
+
+        rigged_counts[theme_name] = rigged
+
+    assert rigged_counts == {
+        "cyberpunk": 36,
+        "fantasy": 14,
+        "scifi": 6,
+        "superhero": 6,
+        "retro": 22,
+    }
 
 
 def _skinned_glb_document_and_binary() -> tuple[dict, bytes]:

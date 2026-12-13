@@ -15,6 +15,7 @@ from voxelkit.config import HD_DETAIL_FACTOR, HD_VOXEL_SIZE_M
 from voxelkit.grid import Coord, VoxelGrid
 from voxelkit.model import Marker, ModelSpec, Part, Vec3
 from voxelkit.palette import PALETTE, PaletteEntry
+from voxelkit.rig import scale_rig
 from voxelkit.shapes import hollow_grid
 from voxelkit.variants import WearRules
 
@@ -125,6 +126,11 @@ def hd_people_from_sd(sd_module: ModuleType) -> list[ModelSpec]:
             voxel_size=HD_VOXEL_SIZE_M,
             preview_dir=sd_spec.preview_dir,
             greedy_mesh=True,
+            rig=(
+                scale_rig(sd_spec.rig, float(HD_DETAIL_FACTOR))
+                if sd_spec.rig is not None
+                else None
+            ),
         )
     ]
 

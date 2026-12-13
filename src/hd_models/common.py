@@ -6,6 +6,7 @@ from voxelkit.config import GRID_CELL_VOXELS, HD_DETAIL_FACTOR, HD_VOXEL_SIZE_M,
 from voxelkit.grid import Coord, VoxelGrid, merge_grids
 from voxelkit.model import Marker, ModelSpec, Part, Vec3
 from voxelkit.palette import PALETTE, PaletteEntry
+from voxelkit.rig import RigSpec
 from voxelkit.shade import apply_shade_noise
 from voxelkit.variants import WearRules, apply_wear, power_off
 
@@ -55,6 +56,7 @@ def hd_spec(
     voxel_size: float = HD_VOXEL_SIZE_M,
     preview_dir: Vec3 = DEFAULT_HD_PREVIEW_DIR,
     greedy_mesh: bool = True,
+    rig: RigSpec | None = None,
 ) -> ModelSpec:
     """Create an HD ModelSpec with greedy meshing enabled by default."""
     return ModelSpec(
@@ -65,6 +67,7 @@ def hd_spec(
         voxel_size=voxel_size,
         preview_dir=preview_dir,
         greedy_mesh=greedy_mesh,
+        rig=rig,
     )
 
 
@@ -92,6 +95,7 @@ def _assemble_parts(
     voxel_size: float,
     preview_dir: Vec3,
     greedy_mesh: bool,
+    rig: RigSpec | None = None,
 ) -> ModelSpec:
     parts = tuple(
         Part(
@@ -110,6 +114,7 @@ def _assemble_parts(
         voxel_size=voxel_size,
         preview_dir=preview_dir,
         greedy_mesh=greedy_mesh,
+        rig=rig,
     )
 
 
@@ -131,6 +136,7 @@ def hd_variants(
     shade_ramps: Mapping[str, tuple[str, ...]] | None = None,
     clean_shade_contrast: float = 1.0,
     power_variants: bool = True,
+    rig: RigSpec | None = None,
 ) -> list[ModelSpec]:
     """Expand a single-part or multi-part HD model into clean/worn (x on/off) variants.
 
@@ -195,6 +201,7 @@ def hd_variants(
             voxel_size=voxel_size,
             preview_dir=preview_dir,
             greedy_mesh=greedy_mesh,
+            rig=rig,
         )
 
     if not powered:

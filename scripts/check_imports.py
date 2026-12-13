@@ -69,9 +69,18 @@ public static class ImportCheck
                 continue;
             }
 
-            var meshes = model.GetComponentsInChildren<MeshFilter>()
+            var staticMeshes = model.GetComponentsInChildren<MeshFilter>()
                 .Count(f => f.sharedMesh != null);
-            var materials = model.GetComponentsInChildren<MeshRenderer>()
+            var skinnedRenderers = model.GetComponentsInChildren<SkinnedMeshRenderer>()
+                .Where(r => r.sharedMesh != null)
+                .ToArray();
+            var meshes = staticMeshes + skinnedRenderers.Length;
+            var bones = skinnedRenderers
+                .SelectMany(r => r.bones)
+                .Where(b => b != null)
+                .Distinct()
+                .Count();
+            var materials = model.GetComponentsInChildren<Renderer>()
                 .SelectMany(r => r.sharedMaterials)
                 .Where(m => m != null)
                 .Select(m => m.name)
@@ -85,8 +94,11 @@ public static class ImportCheck
                 continue;
             }
 
-            lines.Add(string.Format("OK {0} meshes={1} materials={2} [{3}]",
-                name, meshes, materials.Length, string.Join(",", materials)));
+            var skinInfo = skinnedRenderers.Length > 0
+                ? string.Format(" skinned={0} bones={1}", skinnedRenderers.Length, bones)
+                : "";
+            lines.Add(string.Format("OK {0} meshes={1} materials={2}{3} [{4}]",
+                name, meshes, materials.Length, skinInfo, string.Join(",", materials)));
         }
 
         var report = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "import_report.txt"));
@@ -161,6 +173,10 @@ func _init() -> void:
 				var material := mesh.surface_get_material(surface)
 				if material != null and material.resource_name != "":
 					materials[material.resource_name] = true
+		var skeletons := node.find_children("*", "Skeleton3D", true, false)
+		var bones := 0
+		for skel in skeletons:
+			bones += skel.get_bone_count()
 		node.free()
 
 		if meshes == 0:
@@ -170,8 +186,11 @@ func _init() -> void:
 
 		var keys := materials.keys()
 		keys.sort()
-		lines.append("OK %s meshes=%d materials=%d [%s]"
-			% [name, meshes, materials.size(), ",".join(keys)])
+		var skel_info := ""
+		if skeletons.size() > 0:
+			skel_info = " skeletons=%d bones=%d" % [skeletons.size(), bones]
+		lines.append("OK %s meshes=%d materials=%d%s [%s]"
+			% [name, meshes, materials.size(), skel_info, ",".join(keys)])
 
 	var report := FileAccess.open(REPORT_PATH, FileAccess.WRITE)
 	for line in lines:
@@ -283,7 +302,7 @@ def unity_pass(editor: Path, export_dir: Path, keep: bool, timeout_s: int) -> in
     else:
         print(f"unity: {checked - len(failures)}/{checked} models imported")
         exit_code = 0 if not failures else 1
-    _finish(UNITY_PROJECT, keep, "unity")
+    _finish(UNITY_PROJECT, keep or exit_code != 0, "unity")
     return exit_code
 
 

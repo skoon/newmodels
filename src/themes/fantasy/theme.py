@@ -22,5 +22,6 @@ FANTASY_THEME = Theme(
     hd_vehicles=fantasy_hd_registry.VEHICLES,
     hd_people=fantasy_hd_registry.PEOPLE,
     hd_weapons=fantasy_hd_registry.WEAPONS,
+    hd_monsters=fantasy_hd_registry.MONSTERS,
     hd_spec_provider=fantasy_hd_registry.all_specs,
 )

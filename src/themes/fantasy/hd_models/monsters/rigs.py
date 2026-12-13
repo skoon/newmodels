@@ -7,6 +7,7 @@ from hd_models.people.base_body import (
     DEFAULT_PERSON_PREVIEW_DIR,
     FACE,
     FRONT,
+    HD_HUMANOID_RIG,
     HD_PERSON_HEIGHT_VOXELS,
     LEG_X,
     SKELETON,
@@ -15,10 +16,13 @@ from hd_models.people.base_body import (
 )
 from voxelkit.grid import Coord, VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
+from voxelkit.rig import RigSpec, goblin_rig, spider_rig
 
 CATEGORY = "monsters"
 
 GOBLIN_HEIGHT_VOXELS = 44
+GOBLIN_RIG = goblin_rig()
+SPIDER_RIG = spider_rig()
 GOBLIN_SKELETON: dict[str, tuple[Vec3, str | None]] = {
     "torso": ((0.0, 0.0, 14.0), None),
     "head": ((0.0, 0.0, 31.0), "torso"),
@@ -96,13 +100,14 @@ def assemble_from_skeleton(
     skeleton: dict[str, tuple[Vec3, str | None]],
     *,
     preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
+    rig: RigSpec | None = None,
 ) -> ModelSpec:
     """Assemble named grids into a greedy-meshed monster ModelSpec using ``skeleton``."""
     parts = tuple(
         Part(name=part_name, grid=grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in skeleton.items()
     )
-    return hd_spec(name, CATEGORY, parts, preview_dir=preview_dir)
+    return hd_spec(name, CATEGORY, parts, preview_dir=preview_dir, rig=rig)
 
 
 def assemble_humanoid_monster(
@@ -112,7 +117,9 @@ def assemble_humanoid_monster(
     preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
 ) -> ModelSpec:
     """Assemble a 64-voxel monster matching the shared humanoid SKELETON rig."""
-    return assemble_from_skeleton(name, grids, SKELETON, preview_dir=preview_dir)
+    return assemble_from_skeleton(
+        name, grids, SKELETON, preview_dir=preview_dir, rig=HD_HUMANOID_RIG
+    )
 
 
 def assemble_goblin(
@@ -122,7 +129,9 @@ def assemble_goblin(
     preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
 ) -> ModelSpec:
     """Assemble a 44-voxel goblin monster matching GOBLIN_SKELETON."""
-    return assemble_from_skeleton(name, grids, GOBLIN_SKELETON, preview_dir=preview_dir)
+    return assemble_from_skeleton(
+        name, grids, GOBLIN_SKELETON, preview_dir=preview_dir, rig=GOBLIN_RIG
+    )
 
 
 def assemble_spider(
@@ -132,7 +141,9 @@ def assemble_spider(
     preview_dir: Vec3 = DEFAULT_HD_PREVIEW_DIR,
 ) -> ModelSpec:
     """Assemble a 10-part articulated spider matching SPIDER_SKELETON."""
-    return assemble_from_skeleton(name, grids, SPIDER_SKELETON, preview_dir=preview_dir)
+    return assemble_from_skeleton(
+        name, grids, SPIDER_SKELETON, preview_dir=preview_dir, rig=SPIDER_RIG
+    )
 
 
 def build_orc_body(

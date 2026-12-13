@@ -65,6 +65,19 @@ class Glb:
     def material_names(self) -> set[str]:
         return {material.get("name", "") for material in self.materials}
 
+    @property
+    def skins(self) -> list[dict]:
+        return self.document.get("skins", [])
+
+    @property
+    def node_names(self) -> set[str]:
+        return {node.get("name", "") for node in self.nodes}
+
+    def skin_joint_names(self, skin_index: int = 0) -> list[str]:
+        """Return node names for every joint referenced by ``skin_index``."""
+        joints = self.skins[skin_index].get("joints", [])
+        return [self.nodes[joint].get("name", "") for joint in joints]
+
 
 def parse_glb(data: bytes) -> Glb:
     """Split a GLB container into its JSON document and binary chunk."""
@@ -285,9 +298,53 @@ def validate_bytes(data: bytes) -> list[str]:
             if material is not None and not 0 <= material < len(glb.materials):
                 problems.append(f"{label} references material {material}, which does not exist")
 
+    for skin_index, skin in enumerate(glb.skins):
+        joints = skin.get("joints") or []
+        if not joints:
+            problems.append(f"skin {skin_index} has no joints")
+        for joint in joints:
+            if not 0 <= joint < len(glb.nodes):
+                problems.append(f"skin {skin_index} references joint node {joint}, which does not exist")
+        skeleton = skin.get("skeleton")
+        if skeleton is not None and not 0 <= skeleton < len(glb.nodes):
+            problems.append(f"skin {skin_index} references skeleton node {skeleton}, which does not exist")
+        ibm = skin.get("inverseBindMatrices")
+        if ibm is not None:
+            if not 0 <= ibm < len(glb.accessors):
+                problems.append(f"skin {skin_index} inverseBindMatrices points at missing accessor {ibm}")
+            else:
+                acc = glb.accessors[ibm]
+                if acc.get("type") != "MAT4":
+                    problems.append(f"skin {skin_index} inverseBindMatrices uses type {acc.get('type')}, expected MAT4")
+                if int(acc.get("count", 0)) < len(joints):
+                    problems.append(
+                        f"skin {skin_index} inverseBindMatrices has {acc.get('count', 0)} matrices for {len(joints)} joints"
+                    )
+
     for node_index, node in enumerate(glb.nodes):
         if "mesh" in node and not 0 <= node["mesh"] < len(glb.meshes):
             problems.append(f"node {node_index} references mesh {node['mesh']}, which is missing")
+        if "skin" in node and not 0 <= node["skin"] < len(glb.skins):
+            problems.append(f"node {node_index} references skin {node['skin']}, which does not exist")
+        if "mesh" in node and "skin" in node and 0 <= node["mesh"] < len(glb.meshes):
+            mesh = glb.meshes[node["mesh"]]
+            for primitive_index, primitive in enumerate(mesh.get("primitives") or []):
+                attributes = primitive.get("attributes") or {}
+                pos_index = attributes.get("POSITION")
+                pos_count = int(glb.accessors[pos_index].get("count", 0)) if pos_index is not None and 0 <= pos_index < len(glb.accessors) else None
+                for attr in ("JOINTS_0", "WEIGHTS_0"):
+                    if attr not in attributes:
+                        problems.append(
+                            f"skinned node {node_index} mesh {node['mesh']} primitive {primitive_index} has no {attr} attribute"
+                        )
+                        continue
+                    attr_index = attributes[attr]
+                    if not 0 <= attr_index < len(glb.accessors):
+                        problems.append(f"node {node_index} {attr} points at missing accessor {attr_index}")
+                    elif pos_count is not None and int(glb.accessors[attr_index].get("count", 0)) != pos_count:
+                        problems.append(
+                            f"node {node_index} {attr} has {glb.accessors[attr_index].get('count', 0)} elements for {pos_count} vertices"
+                        )
         for child in node.get("children", []):
             if not 0 <= child < len(glb.nodes):
                 problems.append(f"node {node_index} has child {child} out of range")

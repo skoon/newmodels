@@ -5,6 +5,7 @@ from themes.retro.variants import retro_variants
 from voxelkit.grid import VoxelGrid
 from voxelkit.manifest import AssetInfo
 from voxelkit.model import Marker, ModelSpec, Vec3
+from voxelkit.rig import retro_humanoid_rig
 
 INFO = AssetInfo("rust_walker", "derelict", "enemies", footprint_cells=(1, 1), rig="humanoid")
 
@@ -35,6 +36,7 @@ PARENTS: dict[str, str | None] = {
     "shin_r": "leg_r",
     "shin_l": "leg_l",
 }
+RUST_WALKER_RIG = retro_humanoid_rig(PIVOTS, height_z=80.0, hand_z=28.0, name="rust_walker")
 HAND_MARKERS = (
     Marker("hand_r", (-17.0, -3.0, 30.0), parent="forearm_r"),
     Marker("hand_l", (17.0, -3.0, 30.0), parent="forearm_l"),
@@ -127,4 +129,5 @@ def build() -> list[ModelSpec]:
         pivots=PIVOTS,
         parents=PARENTS,
         markers=HAND_MARKERS,
+        rig=RUST_WALKER_RIG,
     )
