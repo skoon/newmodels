@@ -444,3 +444,9 @@ def test_built_hd_rigged_exports_carry_full_skeleton_skins() -> None:
                 )
             else:
                 assert glb.skins == [], f"{path} unexpectedly has skin"
+            if spec.animations:
+                assert sorted(glb.animation_names) == sorted(
+                    clip.name for clip in spec.animations
+                ), f"{path} animation mismatch"
+            else:
+                assert glb.animations == [], f"{path} unexpectedly has animations"

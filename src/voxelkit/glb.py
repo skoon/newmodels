@@ -73,6 +73,14 @@ class Glb:
     def node_names(self) -> set[str]:
         return {node.get("name", "") for node in self.nodes}
 
+    @property
+    def animations(self) -> list[dict]:
+        return self.document.get("animations", [])
+
+    @property
+    def animation_names(self) -> list[str]:
+        return [animation.get("name", "") for animation in self.animations]
+
     def skin_joint_names(self, skin_index: int = 0) -> list[str]:
         """Return node names for every joint referenced by ``skin_index``."""
         joints = self.skins[skin_index].get("joints", [])
@@ -352,6 +360,57 @@ def validate_bytes(data: bytes) -> list[str]:
         for root in scene.get("nodes", []):
             if not 0 <= root < len(glb.nodes):
                 problems.append(f"scene {scene_index} root {root} is out of range")
+
+    valid_paths = {"translation", "rotation", "scale", "weights"}
+    for anim_index, animation in enumerate(glb.animations):
+        samplers = animation.get("samplers") or []
+        if not samplers:
+            problems.append(f"animation {anim_index} has no samplers")
+        for sampler_index, sampler in enumerate(samplers):
+            s_label = f"animation {anim_index} sampler {sampler_index}"
+            inp_idx = sampler.get("input")
+            out_idx = sampler.get("output")
+            if inp_idx is None or not 0 <= inp_idx < len(glb.accessors):
+                problems.append(f"{s_label} input points at missing accessor {inp_idx}")
+                continue
+            if out_idx is None or not 0 <= out_idx < len(glb.accessors):
+                problems.append(f"{s_label} output points at missing accessor {out_idx}")
+                continue
+            inp_acc = glb.accessors[inp_idx]
+            out_acc = glb.accessors[out_idx]
+            if inp_acc.get("type") != "SCALAR":
+                problems.append(f"{s_label} input uses type {inp_acc.get('type')}, expected SCALAR")
+            try:
+                times = [elem[0] for elem in accessor_elements(glb, inp_idx)]
+            except GlbError as exc:
+                problems.append(f"{s_label} input: {exc}")
+                continue
+            if any(t < 0.0 for t in times):
+                problems.append(f"{s_label} has negative keyframe time")
+            if any(times[i] > times[i + 1] for i in range(len(times) - 1)):
+                problems.append(f"{s_label} timestamps are not monotonic")
+            interp = sampler.get("interpolation", "LINEAR")
+            expected_out = len(times) * 3 if interp == "CUBICSPLINE" else len(times)
+            out_count = int(out_acc.get("count", 0))
+            if out_count != expected_out:
+                problems.append(
+                    f"{s_label} output has {out_count} elements for {len(times)} keyframes"
+                )
+        channels = animation.get("channels") or []
+        if not channels:
+            problems.append(f"animation {anim_index} has no channels")
+        for chan_index, channel in enumerate(channels):
+            c_label = f"animation {anim_index} channel {chan_index}"
+            s_idx = channel.get("sampler")
+            if s_idx is None or not 0 <= s_idx < len(samplers):
+                problems.append(f"{c_label} references missing sampler {s_idx}")
+            target = channel.get("target") or {}
+            node_idx = target.get("node")
+            if node_idx is not None and not 0 <= node_idx < len(glb.nodes):
+                problems.append(f"{c_label} target node {node_idx} is out of range")
+            path = target.get("path")
+            if path not in valid_paths:
+                problems.append(f"{c_label} has invalid target path {path!r}")
 
     return problems
 

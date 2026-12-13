@@ -7,6 +7,7 @@ match ``models.people.base_body.SKELETON``.
 
 from hd_models.common import hd_spec
 from models.people.base_body import Outfit
+from voxelkit.animation import HUMANOID_DEFAULT_CLIPS, AnimationClip
 from voxelkit.config import HD_DETAIL_FACTOR, PERSON_HEIGHT_VOXELS
 from voxelkit.grid import VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
@@ -139,6 +140,7 @@ def assemble(
     *,
     preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
     rig: RigSpec | None = HD_HUMANOID_RIG,
+    animations: tuple[AnimationClip, ...] | None = None,
 ) -> ModelSpec:
     if grids.keys() != SKELETON.keys():
         raise ValueError(f"{name}: body parts do not match the HD skeleton")
@@ -146,12 +148,18 @@ def assemble(
         Part(part_name, grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in SKELETON.items()
     )
+    resolved_animations = (
+        (HUMANOID_DEFAULT_CLIPS if rig is not None else ())
+        if animations is None
+        else animations
+    )
     return hd_spec(
         name=name,
         category="people",
         parts=parts,
         preview_dir=preview_dir,
         rig=rig,
+        animations=resolved_animations,
     )
 
 

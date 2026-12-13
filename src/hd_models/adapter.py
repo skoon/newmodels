@@ -131,6 +131,7 @@ def hd_people_from_sd(sd_module: ModuleType) -> list[ModelSpec]:
                 if sd_spec.rig is not None
                 else None
             ),
+            animations=sd_spec.animations,
         )
     ]
 

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from voxelkit.animation import AnimationClip, validate_clip
 from voxelkit.config import VOXEL_SIZE_M
 from voxelkit.grid import VoxelGrid
 from voxelkit.rig import RigSpec, validate_rig
@@ -40,6 +41,7 @@ class ModelSpec:
     # when True, adjacent coplanar same-material faces are merged into larger quads
     greedy_mesh: bool = False
     rig: RigSpec | None = None
+    animations: tuple[AnimationClip, ...] = ()
 
     def part(self, name: str) -> Part:
         for part in self.parts:
@@ -59,3 +61,11 @@ def validate_spec(spec: ModelSpec) -> None:
             raise ValueError(f"{spec.name}: {item.name} has unknown parent {item.parent!r}")
     if spec.rig is not None:
         validate_rig(spec.rig, names)
+    if spec.animations:
+        if spec.rig is None:
+            raise ValueError(f"{spec.name}: animations require a rig")
+        clip_names = [clip.name for clip in spec.animations]
+        if len(set(clip_names)) != len(clip_names):
+            raise ValueError(f"{spec.name}: duplicate animation clip names")
+        for clip in spec.animations:
+            validate_clip(clip, spec.rig)

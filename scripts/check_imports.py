@@ -177,6 +177,12 @@ func _init() -> void:
 		var bones := 0
 		for skel in skeletons:
 			bones += skel.get_bone_count()
+		var anim_names: Array[String] = []
+		for player in node.find_children("*", "AnimationPlayer", true, false):
+			for anim_name in player.get_animation_list():
+				if anim_name != "RESET" and not anim_names.has(anim_name):
+					anim_names.append(anim_name)
+		anim_names.sort()
 		node.free()
 
 		if meshes == 0:
@@ -189,8 +195,11 @@ func _init() -> void:
 		var skel_info := ""
 		if skeletons.size() > 0:
 			skel_info = " skeletons=%d bones=%d" % [skeletons.size(), bones]
-		lines.append("OK %s meshes=%d materials=%d%s [%s]"
-			% [name, meshes, materials.size(), skel_info, ",".join(keys)])
+		var anim_info := ""
+		if anim_names.size() > 0:
+			anim_info = " anims=%d(%s)" % [anim_names.size(), ",".join(anim_names)]
+		lines.append("OK %s meshes=%d materials=%d%s%s [%s]"
+			% [name, meshes, materials.size(), skel_info, anim_info, ",".join(keys)])
 
 	var report := FileAccess.open(REPORT_PATH, FileAccess.WRITE)
 	for line in lines:

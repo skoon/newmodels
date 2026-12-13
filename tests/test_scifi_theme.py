@@ -303,6 +303,10 @@ def test_scifi_hd_export_matches_spec_parts_materials_and_extents(name: str) -> 
         assert set(spec.rig.bone_names()) <= set(glb.skin_joint_names(0))
     else:
         assert glb.skins == []
+    if spec.animations:
+        assert sorted(glb.animation_names) == sorted(clip.name for clip in spec.animations)
+    else:
+        assert glb.animations == []
 
     parts = {part.name: part for part in spec.parts}
     for mesh in glb.meshes:

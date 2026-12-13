@@ -7,6 +7,7 @@ their own details on top of the grids returned by build_body().
 
 from dataclasses import dataclass
 
+from voxelkit.animation import HUMANOID_DEFAULT_CLIPS, AnimationClip
 from voxelkit.grid import VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
 from voxelkit.rig import RigSpec, humanoid_rig
@@ -119,6 +120,7 @@ def assemble(
     grids: dict[str, VoxelGrid],
     *,
     rig: RigSpec | None = HUMANOID_RIG,
+    animations: tuple[AnimationClip, ...] | None = None,
 ) -> ModelSpec:
     if grids.keys() != SKELETON.keys():
         raise ValueError(f"{name}: body parts do not match the skeleton")
@@ -126,4 +128,15 @@ def assemble(
         Part(part_name, grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in SKELETON.items()
     )
-    return ModelSpec(name=name, category="people", parts=parts, rig=rig)
+    resolved_animations = (
+        (HUMANOID_DEFAULT_CLIPS if rig is not None else ())
+        if animations is None
+        else animations
+    )
+    return ModelSpec(
+        name=name,
+        category="people",
+        parts=parts,
+        rig=rig,
+        animations=resolved_animations,
+    )

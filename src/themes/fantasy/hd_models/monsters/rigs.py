@@ -14,6 +14,7 @@ from hd_models.people.base_body import (
     Outfit,
     build_body,
 )
+from voxelkit.animation import HUMANOID_DEFAULT_CLIPS, AnimationClip
 from voxelkit.grid import Coord, VoxelGrid
 from voxelkit.model import ModelSpec, Part, Vec3
 from voxelkit.rig import RigSpec, goblin_rig, spider_rig
@@ -101,13 +102,14 @@ def assemble_from_skeleton(
     *,
     preview_dir: Vec3 = DEFAULT_PERSON_PREVIEW_DIR,
     rig: RigSpec | None = None,
+    animations: tuple[AnimationClip, ...] = (),
 ) -> ModelSpec:
     """Assemble named grids into a greedy-meshed monster ModelSpec using ``skeleton``."""
     parts = tuple(
         Part(name=part_name, grid=grids[part_name], pivot=pivot, parent=parent)
         for part_name, (pivot, parent) in skeleton.items()
     )
-    return hd_spec(name, CATEGORY, parts, preview_dir=preview_dir, rig=rig)
+    return hd_spec(name, CATEGORY, parts, preview_dir=preview_dir, rig=rig, animations=animations)
 
 
 def assemble_humanoid_monster(
@@ -118,7 +120,12 @@ def assemble_humanoid_monster(
 ) -> ModelSpec:
     """Assemble a 64-voxel monster matching the shared humanoid SKELETON rig."""
     return assemble_from_skeleton(
-        name, grids, SKELETON, preview_dir=preview_dir, rig=HD_HUMANOID_RIG
+        name,
+        grids,
+        SKELETON,
+        preview_dir=preview_dir,
+        rig=HD_HUMANOID_RIG,
+        animations=HUMANOID_DEFAULT_CLIPS,
     )
 
 

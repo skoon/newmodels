@@ -63,6 +63,11 @@ def test_export_matches_the_model_it_came_from(name: str) -> None:
     else:
         assert glb.skins == []
 
+    if spec.animations:
+        assert sorted(glb.animation_names) == sorted(clip.name for clip in spec.animations)
+    else:
+        assert glb.animations == []
+
 
 @pytest.mark.parametrize("name", sorted(SPECS))
 def test_exported_meshes_keep_the_voxel_scale(name: str) -> None:

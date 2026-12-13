@@ -5,6 +5,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
+from voxelkit.animation import AnimationClip
 from voxelkit.config import EXPORT_FORMATS, PREVIEW_RESOLUTION_PX
 from voxelkit.mesher import build_mesh
 from voxelkit.model import ModelSpec, Part, Vec3, validate_spec
@@ -126,6 +127,47 @@ def _build_armature(spec: ModelSpec, scene: bpy.types.Scene) -> bpy.types.Object
     return arm_obj
 
 
+def _apply_animations(
+    arm_obj: bpy.types.Object,
+    clips: tuple[AnimationClip, ...],
+    scene: bpy.types.Scene,
+) -> None:
+    """Create one fake-user Blender Action per clip on ``arm_obj`` and leave rest pose active."""
+    if not clips:
+        return
+    scene.render.fps = clips[0].fps
+    scene.frame_start = 0
+    scene.frame_end = max(clip.frame_end for clip in clips)
+
+    anim_data = arm_obj.animation_data_create()
+    edit_prefs = bpy.context.preferences.edit
+    prev_interp = edit_prefs.keyframe_new_interpolation_type
+    edit_prefs.keyframe_new_interpolation_type = "LINEAR"
+    try:
+        for clip in clips:
+            action = bpy.data.actions.new(name=clip.name)
+            action.use_fake_user = True
+            slot = action.slots.new(id_type="OBJECT", name=arm_obj.name)
+            anim_data.action = action
+            anim_data.action_slot = slot
+            for bone_name, frames in clip.tracks.items():
+                pb = arm_obj.pose.bones[bone_name]
+                for frame_idx, kf in enumerate(frames):
+                    if kf.location is not None:
+                        pb.location = kf.location
+                        pb.keyframe_insert(data_path="location", frame=frame_idx)
+                    if kf.rotation_euler is not None:
+                        pb.rotation_euler = kf.rotation_euler
+                        pb.keyframe_insert(data_path="rotation_euler", frame=frame_idx)
+            for pb in arm_obj.pose.bones:
+                pb.location = (0.0, 0.0, 0.0)
+                pb.rotation_euler = (0.0, 0.0, 0.0)
+        anim_data.action = None
+        scene.frame_set(0)
+    finally:
+        edit_prefs.keyframe_new_interpolation_type = prev_interp
+
+
 def _bind_part_to_bone(
     obj: bpy.types.Object, arm_obj: bpy.types.Object, bone_name: str
 ) -> None:
@@ -180,6 +222,9 @@ def _build_rigged_model(
             bpy.context.view_layer.update()
             empty.matrix_world = Matrix.Translation(Vector(marker.position) * spec.voxel_size)
             objects.append(empty)
+
+    if spec.animations:
+        _apply_animations(arm_obj, spec.animations, scene)
 
     return [arm_obj, *objects]
 
@@ -240,6 +285,7 @@ def _select_only(objects: list[bpy.types.Object]) -> None:
 def export_model(objects: list[bpy.types.Object], base_path: Path) -> list[Path]:
     """Export the objects in every configured format; returns the written files."""
     _select_only(objects)
+    has_animations = any(obj.type == "ARMATURE" for obj in objects) and bool(bpy.data.actions)
     written: list[Path] = []
     for fmt in EXPORT_FORMATS:
         path = base_path.with_suffix(f".{fmt}")
@@ -250,6 +296,13 @@ def export_model(objects: list[bpy.types.Object], base_path: Path) -> list[Path]
                 use_selection=True,
                 export_skins=True,
                 export_def_bones=False,
+                export_animations=has_animations,
+                export_animation_mode="ACTIONS",
+                export_nla_strips=False,
+                export_rest_position_armature=True,
+                export_optimize_animation_size=True,
+                export_optimize_animation_keep_anim_armature=False,
+                export_optimize_animation_keep_anim_object=False,
             )
         elif fmt == "fbx":
             bpy.ops.export_scene.fbx(
@@ -260,6 +313,10 @@ def export_model(objects: list[bpy.types.Object], base_path: Path) -> list[Path]
                 mesh_smooth_type="FACE",
                 add_leaf_bones=False,
                 use_armature_deform_only=False,
+                bake_anim=has_animations,
+                bake_anim_use_all_actions=has_animations,
+                bake_anim_use_nla_strips=False,
+                bake_anim_simplify_factor=0.0,
             )
         else:
             raise ValueError(f"unsupported export format {fmt!r}")

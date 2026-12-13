@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 
+from voxelkit.animation import AnimationClip
 from voxelkit.config import GRID_CELL_VOXELS, HD_DETAIL_FACTOR, HD_VOXEL_SIZE_M, VOXEL_SIZE_M
 from voxelkit.grid import Coord, VoxelGrid, merge_grids
 from voxelkit.model import Marker, ModelSpec, Part, Vec3
@@ -57,6 +58,7 @@ def hd_spec(
     preview_dir: Vec3 = DEFAULT_HD_PREVIEW_DIR,
     greedy_mesh: bool = True,
     rig: RigSpec | None = None,
+    animations: tuple[AnimationClip, ...] = (),
 ) -> ModelSpec:
     """Create an HD ModelSpec with greedy meshing enabled by default."""
     return ModelSpec(
@@ -68,6 +70,7 @@ def hd_spec(
         preview_dir=preview_dir,
         greedy_mesh=greedy_mesh,
         rig=rig,
+        animations=animations,
     )
 
 
